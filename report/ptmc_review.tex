@@ -1,0 +1,78 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\usepackage[htt]{hyphenat}
+\newcommand{\code}[1]{\texttt{#1}}
+\setlength{\emergencystretch}{3em}
+
+\title{ParallelTemperingMonteCarlo.jl:\\correctness, equilibration and performance review}
+\author{Prepared with Claude Code}
+\date{4 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent This report collects the results of a review of
+\code{ParallelTemperingMonteCarlo.jl}, carried out on pull request~82 (\emph{Moves as
+types}) merged with the draft pull request~88 (\emph{Blocked multihistogram analysis}).
+
+\Cref{sec:correctness} lists the problems that cause wrong results in real runs, ranked by
+severity and each backed by a numerical check. It also proposes distribution tests that
+would have caught most of them.
+
+\Cref{sec:equilibration} studies why equilibration is slow, using the package's own data and
+new simulations of Ne55, Ne38 and bulk Ne32 (NPT). It proposes concrete changes, with
+measured effects.
+
+\Cref{sec:performance} lists cost-per-cycle optimisations, each prototyped and benchmarked
+with bit-identical results.
+
+No repository code was changed during the review; all experiments ran from scratch scripts
+that use the package's own building blocks.
+\end{abstract}
+
+\tableofcontents
+
+\input{part1_correctness}
+\input{part2_equilibration}
+\input{part3_performance}
+
+\appendix
+\section{Reproducing the results}\label{app:repro}
+All scripts were run with Julia~1.11.7, \code{julia -t 4 --project=<repo>}, on a 4-core
+virtual machine.
+\begin{description}
+  \item[\code{distribution\_tests.jl}] the distribution tests of \cref{sec:disttest}.
+  \item[\code{eq/setup.jl}] test systems: Ne13, Ne55 (as \code{scripts/ne55.jl}), Ne38
+    (fcc truncated octahedron and an icosahedral-funnel structure), bulk Ne32;
+    bond-order parameter $Q_4$.
+  \item[\code{eq/driver.jl}] experimental PT driver built from \code{MCState},
+    \code{mc\_move!}, \code{exc\_acceptance}, \code{exc\_trajectories!} and
+    \code{update\_max\_stepsize!}. With the default options it reproduces
+    \code{MCRun.mc\_cycle!}: one exchange attempt with probability 0.1 per cycle, and
+    step-size adaptation throughout.
+  \item[\code{eq/eqtools.jl}, \code{eq/analyse.jl}] walker tracking, round trips, flow
+    fraction, autocorrelation times, and the \code{equilibration\_analysis} and
+    \code{BlockedMultiHistogram} tools from PR~88.
+  \item[\code{eq/exp*.jl}, \code{eq/batch*.sh}] the experiments of
+    \cref{sec:equilibration}.
+  \item[\code{eq/wl.jl}, \code{eq/wl\_cv.jl}] Wang--Landau / multicanonical prototype and
+    its reweighting to $C_V(T)$.
+  \item[\code{eq/idealgas\_hist.jl}] radial histogram of \cref{fig:idealgas}.
+  \item[\code{eq/aggregate.jl}] tables and the plot data in \code{reports/figs/}.
+  \item[\code{perf/*.jl}] the benchmarks and prototypes of \cref{sec:performance}.
+\end{description}
+
+\end{document}

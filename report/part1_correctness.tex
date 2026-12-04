@@ -1,0 +1,361 @@
+% ---------------------------------------------------------------------------------------
+\section{Correctness review}\label{sec:correctness}
+% ---------------------------------------------------------------------------------------
+
+\subsection{Scope and method}
+
+The review started from pull request~82 (\emph{Moves as types}) and was then widened to the
+whole package: geometry and energy evaluation, the simulation driver, sampling, and both
+multihistogram implementations. Each finding was checked by running code. Typical checks:
+\begin{itemize}
+  \item incremental energies compared with a from-scratch recalculation after many moves;
+  \item exact reference systems (ideal gases, dimers, harmonic and two-state models) whose
+    equilibrium distributions are known in closed form or by one- or two-dimensional
+    quadrature;
+  \item brute-force checks such as minimum-image distances against explicit image sums;
+  \item short production-style runs of the shipped scripts.
+\end{itemize}
+Findings marked \emph{(reading)} were found by reading the code but not reproduced
+numerically. Line numbers refer to commit \texttt{f36b8c2}: the PR~82 head \texttt{b864e55}
+with the draft \texttt{feature/tools} branch (\texttt{380bbba}) merged in.
+
+Severity levels:
+\begin{description}
+  \item[Critical] gives wrong physical results in ordinary use, silently.
+  \item[Major] wrong results for a common set-up, or a crash during real runs.
+  \item[Moderate] wrong results in specific set-ups, or a bias that is usually small.
+  \item[Minor] diagnostics, documentation, or efficiency only.
+\end{description}
+
+\subsection{Status of pull request 82}
+
+The two serious regressions found in the first review of PR~82 have been fixed on the
+branch, and both fixes were confirmed:
+\begin{itemize}
+  \item \textbf{Atom swaps (NNVT) and the neural-network state.} After an accepted swap,
+    \texttt{g\_matrix} was not swapped with \texttt{new\_g\_matrix}, so every later move
+    started from stale symmetry functions. The error was about $1\,E_h$ after two cycles
+    on Brass55. Fixed: running and from-scratch energies now agree to $10^{-15}$.
+  \item \textbf{Isotropic NPT acceptance.} The acceptance used
+    $N\ln(V'/V)+\ln(L'/L)$, which samples $V^{N-2/3}\,\mathrm{d}V$ rather than standard
+    NPT. Fixed to $(N+1)\ln(V'/V)$. For an ideal gas the sampler now gives
+    $\langle\beta PV\rangle = 5.001\pm0.004$ against the exact $N+1=5$, and the variance is
+    also correct.
+\end{itemize}
+
+\paragraph{Convention to confirm.} The separated ($xy$/$z$) volume move accepts with
+$N\ln(V'/V)+\ln(L'H'/LH)$. This samples $V^N e^{-\beta H}\,\mathrm{d}L\,\mathrm{d}H$. The
+earlier code used $(N+1)\ln(V'/V)$, i.e.\ the measure $\mathrm{d}(L^2)\,\mathrm{d}H$. Both
+are self-consistent; the distribution test in \cref{sec:disttest} confirms the code samples
+the measure it implements. Which measure the N$\sigma$T derivation intends should be checked
+against the thesis.
+
+\subsection{Findings}
+
+\Cref{tab:findings} summarises the findings; details follow.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.2cm}@{}}
+\toprule
+ID & Severity & Problem & Where \\
+\midrule
+C1 & Critical & RuNNer (single species): last $N_\text{rad}$ angular symmetry functions never computed & \texttt{SymmFunc\allowbreak.jl:504} \\
+C2 & Critical & Spherical container: out-of-sphere proposals redrawn instead of rejected & \texttt{MCMoves\allowbreak.jl:181--199} \\
+C3 & Critical & Histogram energy range fixed during equilibration; out-of-range samples dropped & \texttt{MCRun\allowbreak.jl:155}, \texttt{Sampling\allowbreak.jl} \\
+C4 & Critical & Wrong volume formula for \texttt{RhombicBC} histogram binning & \texttt{Sampling\allowbreak.jl:109} \\
+C5 & Critical & Lookup-table potential: $+1\,E_h$ ``tail correction'' wall; no repulsive core & \texttt{LookupTablePotential\allowbreak.jl:80,93} \\
+M1 & Major & \texttt{RhombicBC} tail correction wrong when the cut-off is limited by the height & \texttt{BoundaryConditions\allowbreak.jl:289} \\
+M2 & Major & Tail correction switched off below hard-coded cut-offs, so the energy jumps & \texttt{ELJPotentials\allowbreak.jl:75,140} \\
+M3 & Major & Older multihistogram code: overflow to NaN; wrong bin width & \texttt{multihist\_NVT\allowbreak.jl}, \texttt{multihist\_NPT\allowbreak.jl} \\
+M4 & Major & Step-size adaptation runs during production and is unbounded & \texttt{MCRun\allowbreak.jl:70}, \texttt{Exchange\allowbreak.jl} \\
+M5 & Major & Shipped example scripts use wrong units, and the test suite runs them & \texttt{scripts/} \\
+M6 & Major & RuNNer with periodic boundaries: angles not minimum-image & \texttt{SymmFunc\allowbreak.jl}, \texttt{DeltaMatrix\allowbreak.jl} \\
+D1 & Moderate & N$\sigma$T: stress term missing from the recorded Hamiltonian & \texttt{MCRun\allowbreak.jl:111} \\
+D2 & Moderate & Coarse binning biases low-temperature $C_V$ upward & \texttt{multihistogram\allowbreak.jl} (default 100 bins) \\
+D3 & Moderate & EAM with periodic boundaries has no cut-off; energy depends on $N$ & \texttt{EmbeddedAtomPotential\allowbreak.jl} \\
+m1 & Minor & Separated-volume acceptance normalisation off by $2\times$ & \texttt{Exchange\allowbreak.jl:136--152} \\
+m2 & Minor & \texttt{exchanged} flag set on slot 1 when no exchange happened & \texttt{MCRun\allowbreak.jl:78} \\
+m3 & Minor & Restart path broken; checkpoints incomplete (reading) & \texttt{MCRun\allowbreak.jl:350}, \texttt{ReadSave\allowbreak.jl} \\
+m4 & Minor & Smaller output bugs in older analysis code & \texttt{multihist\allowbreak.jl}, \texttt{Sampling\allowbreak.jl} \\
+T  & --- & Test-suite gaps that let C1, C2 and the PR~82 regressions through & \texttt{test/} \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of correctness findings.}
+\label{tab:findings}
+\end{table}
+
+\subsubsection*{C1 --- RuNNer: missing angular symmetry functions}
+In \texttt{total\_symm\_calc} (\texttt{MachineLearningPotential/SymmFunc\allowbreak.jl:504}) the loop
+over angular functions is \texttt{for g\_index in (Nrad + 1):Nang}, but it should run to
+\texttt{Nrad + Nang}. The last $N_\text{rad}$ angular rows of the $G$ matrix are left at
+zero.
+\begin{itemize}
+  \item \emph{Effect.} With the Cu38 set-up (10 radial and 78 angular functions), rows
+    79--88 stay zero. The initial energy is $-4.961\,E_h$ instead of $-4.134\,E_h$. The
+    incremental update then adds correct deltas onto a wrong baseline: after 500--4000
+    moves the running energy differs from a fresh calculation by 1--3.5\,$E_h$.
+  \item \emph{Why the tests miss it.} \texttt{single\_species\_runner()} in
+    \texttt{test/move\_consistency\allowbreak.jl} gives every function a type for which all $G$
+    values vanish, so the test compares zeros with zeros.
+  \item \emph{Not affected.} The two-species potential (\texttt{RuNNerPotential2Atom})
+    agrees to $10^{-15}$ over 3000 accepted moves and swaps.
+\end{itemize}
+
+\subsubsection*{C2 --- Spherical container redraws out-of-bounds moves}
+\texttt{generate\_move!(::AtomDisplacement, \ldots)} redraws the displacement until the
+trial position is inside the sphere. That changes the proposal density by the factor
+$1/A(\mathbf{x})$, where $A(\mathbf{x})$ is the fraction of the proposal cube that lies
+inside the sphere. The chain then samples $\pi(\mathbf{x})A(\mathbf{x})$, which
+under-samples the region near the wall. In addition, after 50 failed attempts the whole
+cluster is recentred, which is not a valid move. The correct treatment is to reject the
+move and keep the old state.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Step size & Package & Rejecting reference & Exact \\
+\midrule
+$0.4R$  & 0.529 & 0.600 & 0.600 \\
+$0.1R$  & 0.576 & 0.602 & 0.600 \\
+$0.02R$ & 0.592 & 0.604 & 0.600 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+Ideal gas in a sphere of radius $R$: $\langle |\mathbf{x}|^2\rangle/R^2$.
+\end{center}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.7\linewidth, height=5cm, xlabel={$|\mathbf{x}|/R$}, ylabel={probability density},
+  ymin=0, xmin=0, xmax=1, legend pos=north west, legend style={font=\small}]
+  \addplot+[ybar interval=0, mark=none, fill=blue!25, draw=blue!60] table[x=x, y=p] {figs/idealgas_r.dat};
+  \addplot+[mark=none, thick, red, smooth] table[x=x, y=exact] {figs/idealgas_r.dat};
+  \legend{package ($0.4R$ steps), exact $3x^2$}
+\end{axis}
+\end{tikzpicture}
+\caption{Radial distribution of an ideal-gas atom in \code{SphericalBC}, sampled with the
+package's \code{AtomDisplacement} ($4\times10^5$ cycles). Redrawing out-of-sphere
+proposals depletes the outer shell by about 30\,\% and over-weights the interior.}
+\label{fig:idealgas}
+\end{figure}
+
+For a Lennard-Jones dimer in a sphere, $\langle r\rangle$ is off by $23\sigma$ and
+$\langle E\rangle$ by $19\sigma$. In cluster runs the bias matters mostly for the hot
+replicas, where atoms evaporate towards the wall. Those configurations reach the cold
+replicas through exchanges, and they set the high-temperature side of the $C_V$ curve.
+
+\subsubsection*{C3 --- Histogram range fixed during equilibration}
+\texttt{equilibration\_cycle!} (\texttt{MCRun\allowbreak.jl:148--176}) sets the energy histogram range
+from the second half of equilibration only, with no margin; the leeway code is commented
+out. Production samples outside that range go into overflow bins, which the older
+multihistogram routines ignore.
+\begin{itemize}
+  \item \emph{Example.} Ne13, 8 replicas, 5000 cycles: 62\,\% of samples at the top
+    temperature were dropped. The histogram $\langle E\rangle$ there was $-1367$\,K
+    against $-1251$\,K directly.
+  \item \emph{Initial bounds.} The range starts at \texttt{[100, -100]} and is updated by
+    an \texttt{if/elseif} (\texttt{check\_e\_bounds}, \texttt{MCRun\allowbreak.jl:119}). If every
+    energy is below $-100\,E_h$, as with absolute neural-network energies, the range
+    becomes $[E_\text{min}, -100]$.
+  \item \emph{Not affected.} The DataFrame-based \texttt{MultiHistogram} builds its range
+    from the recorded samples.
+\end{itemize}
+
+\subsubsection*{C4 --- Rhombic volume in histogram binning}
+\texttt{find\_hist\_index(\ldots, ::RhombicBC)} (\texttt{Sampling\allowbreak.jl:109}) computes
+$L^2\cdot 3\sqrt{H}/2$ instead of $L^2 H\sqrt3/2$. For \texttt{RhombicBC(10, 8)} it gives
+424 instead of 693, so the sample lands in the underflow bin rather than bin 18. Rhombic
+$E$--$V$ histograms, and NPT multihistogram results from the older code, are therefore
+meaningless.
+
+\subsubsection*{C5 --- Lookup-table potential: wall and flat core}
+\begin{itemize}
+  \item \texttt{long\_range\_correction(::LookupTablePotential, \ldots)} returns
+    $+1.0\,E_h$ when $r_\text{cut}^2\le 10$ (\texttt{LookupTablePotential\allowbreak.jl:93}).
+  \item Below the first table point the energy is the constant \texttt{table[:,1]}
+    (line~80), so there is no repulsion at short range.
+  \item \emph{Example.} In an NPT run of the \texttt{pbc27} set-up at 50\,GPa and 1500\,K,
+    the box stays pinned at $r_\text{cut}^2=10$ for the whole run, and nearest-neighbour
+    distances drop to 0.14--0.8\,\AA. Rescaling a \texttt{pbc27} configuration across the
+    threshold changes $E$ from $+0.014$ to $+0.953\,E_h$.
+  \item \emph{(reading)} The distance index \texttt{round((r - start)/d)} has no
+    \texttt{+1} while the angle index does, which suggests a shift of one table step.
+\end{itemize}
+
+\subsubsection*{M1 --- Rhombic tail correction}
+\texttt{long\_range\_correction(::RhombicBC, \ldots)} (\texttt{BoundaryConditions\allowbreak.jl:289})
+multiplies the cubic result by $3L/(4H)$. That factor is correct only when $r_\text{cut}$ is
+set by $L$. When $H<\tfrac{\sqrt3}{2}L$ the cut-off is set by $H$, and the correction is too
+large compared with the exact $2\pi N^2 V^{-1}\int_{r_c}^\infty r^2u(r)\,\mathrm{d}r$:
+\begin{itemize}
+  \item 19\,\% too large for the \texttt{pbc216} geometry ($\approx 1300$\,K equivalent);
+  \item 2\,\% too large for \texttt{pbc256};
+  \item a factor 1.65 at $H=0.73L$ and 3.0 at $H=0.6L$.
+\end{itemize}
+In separated-volume runs this also gives the box shape a spurious energy dependence.
+Cubic and rectangular boxes, and rhombic boxes whose cut-off is set by $L$, are exact.
+
+\subsubsection*{M2 --- Tail correction switched off at hard thresholds}
+\texttt{ELJPotentialEven} sets the correction to zero when $r_\text{cut}^2\le 50$\,bohr$^2$
+(\texttt{ELJPotentials\allowbreak.jl:75}); \texttt{ELJPotentialB} does the same at $16$
+(line~140). During NPT the energy jumps when the box crosses the threshold: for Ne32 the
+jump is $0.017\,E_h$ (about 5300\,K) at $L=7.48$\,\AA, which a high-pressure run reaches.
+
+\subsubsection*{M3 --- Older multihistogram routines}
+\texttt{multihistogram\_NVT} and \texttt{multihistogram\_NPT} have two problems:
+\begin{itemize}
+  \item They evaluate $\exp(-\beta E)$ directly. Once $\beta|E|\gtrsim 709$ the result
+    overflows and every $C_V$ is NaN. Example: $E_0=-0.05\,E_h$ at 10\,K.
+  \item They assume the bin width $(E_\text{max}-E_\text{min})/n_\text{bin}$, while
+    \texttt{Sampling\allowbreak.jl} bins with $(E_\text{max}-E_\text{min})/(n_\text{bin}-1)$. The
+    energy axis is compressed, so the $C_V$ peak is low by $\approx((n-1)/n)^2$: 2\,\% for
+    100 bins, 10\,\% for 20 bins.
+\end{itemize}
+The DataFrame-based \texttt{MultiHistogram} was checked on exact synthetic data and is
+correct: peak position and height within 0.3\,\%, and $\langle H\rangle$ within
+$0.03\,k_BT$.
+
+\subsubsection*{M4 --- Step-size adaptation in production, and unbounded}
+\texttt{update\_max\_stepsize!} is called from the inner \texttt{mc\_cycle!}
+(\texttt{MCRun\allowbreak.jl:70}), which runs during production as well as equilibration. Changing
+the step size based on the chain's history strictly breaks detailed balance; in a dimer test
+the bias was below detection.
+
+The more serious problem is that the step size has no upper limit. For a dilute or
+gas-like replica the acceptance stays above 60\,\% whatever the step, so the step grows by
+$1.1\times$ every \texttt{n\_adjust} cycles without limit. In a periodic box this ended in
+``metropolis probability NaN''; in a sphere it ended in ``too many moves out of bounds''.
+The fix is to adapt only during equilibration and to cap the step (for example at half the
+box or the container radius).
+
+\subsubsection*{M5 --- Example scripts with wrong units}
+The test suite runs some of these scripts and only checks that they finish.
+\begin{itemize}
+  \item \texttt{scripts/ne13.jl:79} sets \texttt{AtoBohr = 1.0}, so the starting positions
+    are in \AA{} while the potential is in bohr. The starting energy is $+15\,E_h$ instead
+    of $-0.0056\,E_h$, and $C_V$ shows no melting peak.
+  \item \texttt{scripts/brass55-short\allowbreak.jl:137} uses \texttt{r\_min=3.13} (\AA) for a
+    potential in bohr (minimum near 4.6\,bohr): $E=+22.7\,E_h$.
+  \item \texttt{scripts/cu55.jl:153}: the container makes every move cost $100\,E_h$, so
+    no moves are accepted.
+\end{itemize}
+
+\subsubsection*{M6 --- RuNNer with periodic boundaries}
+Distances use the minimum image, but the angles in the symmetry functions use raw
+coordinate differences (\texttt{SymmFunc\allowbreak.jl}, around line~236, and \texttt{DeltaMatrix\allowbreak.jl}).
+Translating Brass55 across a \texttt{CubicBC(40)} boundary changes $E$ from $-5.7$ to
+$+3.6$ or $+10.3\,E_h$. Nothing prevents this combination from being used.
+
+\subsubsection*{D1 --- Stress term missing from the recorded Hamiltonian}
+\texttt{hamiltonian\_value(::MCState, ::NPT)} (\texttt{MCRun\allowbreak.jl:111}) records $E+pV$.
+Exchanges use \texttt{Ensembles.hamiltonian}, which includes
+$L_0(\sigma_1 L^2 + \sigma_2 H^2/2)$. The \texttt{MultiHistogram} documentation says it
+reweights the full N$\sigma$T Hamiltonian, but the recorded column lacks the stress term.
+
+\subsubsection*{D2 --- Bin-width bias at low temperature}
+All implementations evaluate the energy at bin centres. When the bin width is comparable to
+the width of the lowest-temperature energy distribution, binning adds about
+$\Delta H^2/12$ to the variance. Harmonic test with exact $C_V/k_B=15$ at 10\,K: 100 bins
+give 16.3, 300 bins 15.2, 1000 bins 15.0. On the shipped Ne55 data, $C_V$ at
+$T_\text{min}$ is 95.4 with 100 bins and 92.1 with 1000. Peak heights are barely affected.
+Recommended: a default of 1000 bins (as \texttt{BlockedMultiHistogram} already uses), or
+per-sample reweighting.
+
+\subsubsection*{D3 --- EAM with periodic boundaries}
+There is no cut-off and no tail correction. The per-atom fcc energy depends on system size
+($-3.39$\,eV for $N=32$, $-3.87$\,eV for $N=500$). With \texttt{RhombicBC}, distances beyond
+$r_\text{cut}$ are not always minimum-image; the dimer potentials ignore those pairs, but EAM
+uses them.
+
+\subsubsection*{Minor items}
+\begin{description}
+  \item[m1] For separated volume moves the step-size update divides the accepted counts by
+    $n_\text{vol}/3$ ($xy$) and $n_\text{vol}/6$ ($z$). The real attempt rates are
+    $2n_\text{vol}/3$ and $n_\text{vol}/3$, so measured acceptances are twice the true
+    ones. The isotropic \texttt{count\_vol} branch is never reached, so
+    \texttt{max\_displ[2]} shrinks indefinitely. This affects efficiency only.
+  \item[m2] \texttt{exchanged = i in (exchange\_index, exchange\_index + 1)} marks slot 1 as
+    exchanged in every cycle without an exchange (\texttt{exchange\_index = 0}). Walker
+    tracking from the stats file has to work around this.
+  \item[m3] The restart path of \texttt{ptmc\_run!} calls a method of \texttt{mc\_cycle!}
+    that does not exist. Checkpoints do not store the $C_V$ accumulators and store only
+    \texttt{max\_displ[1:3]}.
+  \item[m4] \texttt{initialise\_histograms!} pushes two energy histograms per replica for
+    \texttt{CubicBC} (\texttt{Sampling\allowbreak.jl:173,176}). In \texttt{multihist\allowbreak.jl}, the entropy
+    uses a rescaled $Z$, \texttt{postprocess} returns $U(T)$ under the name \texttt{S}, and
+    the temperature grid stops one step short of $T_\text{max}$.
+\end{description}
+
+\subsubsection*{T --- Test-suite gaps}
+\begin{itemize}
+  \item The single-species RuNNer consistency test checks only zeros (C1).
+  \item The EAM ``true energy'' is computed from the incrementally updated components, so
+    the check is circular.
+  \item The stressed N$\sigma$T case in \texttt{generate\_test\_cases} was overwritten by
+    the unstressed one in a loop (rewritten on the current branch).
+  \item The scripts test checks only that scripts finish, not their physics (M5).
+  \item No test checks a sampled \emph{distribution}. Every bug in the moves, boundaries or
+    acceptance rules found in this review would have been caught by one;
+    \cref{sec:disttest} proposes a set.
+\end{itemize}
+
+\subsubsection*{Checked and found correct}
+\begin{itemize}
+  \item Minimum-image distances for cubic, rectangular ($L\neq H$) and rhombic boxes for
+    all pairs within $r_\text{cut}$.
+  \item Incremental energies for ELJ, ELJ-B, lookup table, EAM, and two-species RuNNer.
+  \item Tangent matrices, and $r_\text{cut}$ and the tail correction on trial boxes.
+  \item Exchange acceptance and bookkeeping; the $C_V$ formula; the temperature grid and
+    $k_B$; thread safety of the replica loop.
+  \item The DataFrame-based multihistogram analysis.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------
+\subsection{Proposed distribution tests}\label{sec:disttest}
+% ---------------------------------------------------------------------------------------
+
+Consistency tests check that bookkeeping (distances, energies) stays in step. They cannot
+detect a wrong proposal or acceptance rule, because a biased chain is perfectly consistent.
+Distribution tests close that gap. Each one runs the sampler on a system whose equilibrium
+distribution is known exactly, and compares sampled averages with the exact value using a
+batch-means error bar. A failure above $5\sigma$ is a real bias, not noise.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}X X l@{}}
+\toprule
+Test & Exact reference & Result (\texttt{f36b8c2}) \\
+\midrule
+Ideal gas in a sphere, NVT & $\langle|\mathbf{x}|^2\rangle = \tfrac35R^2$ & fails, $79\sigma$ (C2) \\
+LJ dimer in a sphere, NVT & $p(r)\propto g_R(r)e^{-\beta u(r)}$, with
+  $g_R(r)=\tfrac{3r^2}{R^3}-\tfrac{9r^3}{4R^4}+\tfrac{3r^5}{16R^6}$; 1-D quadrature for
+  $\langle r\rangle$, $\langle E\rangle$ & fails, $23\sigma$ / $19\sigma$ (C2) \\
+Ideal gas, isotropic NPT & $\beta PV\sim\mathrm{Gamma}(N+1)$: mean and variance $N+1$ & passes \\
+Ideal gas, separated NPT, with box and aspect limits & 2-D quadrature of
+  $V^N e^{-\beta PV}\,\mathrm{d}L\,\mathrm{d}H$ for $\langle V\rangle$,
+  $\langle L/H\rangle$ & passes \\
+Full \texttt{ptmc\_run!}, LJ dimer in a periodic cube, 6 temperatures & quadrature over the
+  minimum-image cell with truncation and tail correction, for $\langle E\rangle(T)$,
+  $C_V(T)$ & passes (within 1\,\% on a long run) \\
+\bottomrule
+\end{tabularx}
+\caption{Distribution tests (file \texttt{distribution\_tests\allowbreak.jl}, about 20\,s).}
+\label{tab:disttests}
+\end{table}
+
+Notes on the test file:
+\begin{itemize}
+  \item The separated-NPT test writes the sampling measure out explicitly
+    (\texttt{jac(L, H) = 1}), so a change of convention is a one-line edit.
+  \item The \texttt{ptmc\_run!} test sets \texttt{n\_adjust = 10\_000} to avoid the
+    unbounded step growth of M4. After M4 is fixed this override can go.
+  \item Recommended additions: the same tests with \texttt{RhombicBC} and
+    \texttt{RectangularBC}; a two-species ideal mixture for \texttt{AtomSwap}; and one
+    NNVT/RuNNer energy-consistency test with non-trivial symmetry functions.
+\end{itemize}

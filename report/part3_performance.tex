@@ -1,0 +1,136 @@
+% ---------------------------------------------------------------------------------------
+\section{Performance}\label{sec:performance}
+% ---------------------------------------------------------------------------------------
+
+\paragraph{Method.} Every optimisation was prototyped by redefining package methods from a
+scratch script; no repository code was changed. Each was checked with an A/B run of the
+same move sequence and the same random seed in one process. All measured prototypes
+reproduce the baseline: energies agree to $\le 2\times10^{-15}$ and positions are identical.
+
+\paragraph{Caveat.} The machine (4 cores) was fully loaded by the equilibration runs of
+\cref{sec:equilibration}, so single-thread timings vary by roughly $\pm$30--50\,\% between
+repetitions. Each number below is the best of 3--5 repetitions. Threading figures in
+particular should be re-measured on an idle node.
+
+\subsection{Baseline}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+System & time per atom move & allocated per move & cycle, 16 replicas \\
+\midrule
+Ne13, sphere, NVT      & 150--240\,ns & 0      & 35--50\,\textmu s \\
+Ne55, sphere, NVT      & 470--790\,ns & 0      & 0.43--0.69\,ms \\
+Ne32, cubic, NPT       & 1.0--1.3\,\textmu s & 68\,B  & 0.54--0.60\,ms \\
+Ne108, cubic, NPT      & 3.3--4.1\,\textmu s & 40\,B  & 6.5--7.4\,ms \\
+Cu38, EAM, NVT         & 2.9--3.7\,\textmu s & 368\,B & 1.9\,ms \\
+Cu38, RuNNer, NVT      & 1.0--1.7\,ms & 61\,kB & --- \\
+\bottomrule
+\end{tabular}
+\caption{Baseline timings (measured, single thread). The cycle column times only the
+moves; the full driver adds 4--5\,\textmu s per cycle.}
+\label{tab:perfbase}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Driver overhead} (threading, statistics row, exchange, step-size update,
+    reporter, sampling) is 4--5\,\textmu s and 3.3\,kB allocated per cycle for 16 replicas.
+    That is about 12\,\% of a Ne13 cycle and negligible for larger systems.
+  \item \textbf{Volume moves} (Ne108) cost about 22\,\textmu s each: distance matrix
+    12\,\textmu s, energy 8\,\textmu s, swap 2\,\textmu s. About 3\,kB is allocated per move.
+  \item \textbf{RuNNer:} 93\,\% of the time is the angular symmetry-function update, and
+    the power call in \texttt{theta\_part} alone takes about 40\,\%. The Fortran forward
+    pass is about 5\,\%.
+  \item \textbf{Threading:} on the loaded machine, an empty \texttt{Threads.@threads} over
+    16 replicas cost 12--20\,\textmu s with 4 threads (1\,\textmu s with one). Ne13, Ne55
+    and Ne32 cycles were no faster with 4 threads; Ne108 was 1.4$\times$ faster.
+\end{itemize}
+
+\subsection{Ranked optimisations}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}c >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{1.5cm}@{}}
+\toprule
+\# & Change & Where & Speed-up & Effort / risk \\
+\midrule
+1 & RuNNer angular delta: loop over atom pairs outside, symmetry functions inside. Compute
+    angles once per pair; cache $e^{-\eta r^2}$ per $\eta$ and $(1+\lambda\cos\theta)^\zeta$
+    per $(\lambda,\zeta)$; skip triplets whose cut-off product is zero. Drop the nested
+    \texttt{Threads.@threads}, row copies and \texttt{copy(g\_matrix)}.
+  & \texttt{DeltaMatrix\allowbreak.jl:827--876, 922--966}; \texttt{MachineLearningPotentials\allowbreak.jl:136, 158}
+  & \textbf{5.5$\times$} (meas.) & medium / low \\
+1b & On top of \#1: native Julia forward pass (BLAS, weights unpacked once; matches the
+    Fortran to $2\times10^{-16}$), plus integer-$\zeta$ powers by squaring.
+  & \texttt{ForwardPass\allowbreak.jl:67--104}; \texttt{SymmFunc\allowbreak.jl:192}
+  & \textbf{7--13$\times$ total} (meas.) & low--medium / low \\
+2 & Periodic \texttt{distance2}: add \texttt{@inline} and use one reciprocal instead of
+    three divisions. The call is not inlined today and stalls at about 15\,ns.
+  & \texttt{Configurations\allowbreak.jl:103--125}
+  & \textbf{3.4--4$\times$} per move, Ne32/Ne108 NPT (meas.) & trivial / low \\
+3 & EAM: take a \texttt{view} instead of copying \texttt{dist2\_mat[index,:]}; replace
+    \texttt{sqrt} plus two float powers with one \texttt{log} and two \texttt{exp}.
+  & \texttt{EmbeddedAtomPotential\allowbreak.jl:40--47, 153}
+  & 1.25--2.1$\times$, 0 allocations (meas.) & trivial / low \\
+3b & EAM: cache per-pair $\phi$ and $\rho$ so old terms are not recomputed.
+  & same & 1.6--1.8$\times$ more (est.) & medium / low \\
+4 & Dimer potentials: per-pair energy cache. The old atom energy becomes a column sum;
+    the cache is updated on accept and rebuilt after volume moves.
+  & \texttt{abstract\allowbreak.jl:413--432}; \texttt{MCMoves\allowbreak.jl:413--423}
+  & 1.6$\times$ Ne13, 1.26$\times$ Ne55 on top of \#5 (meas.) & medium / low \\
+5 & ELJ energy without divisions (one \texttt{inv}, then multiplies); branch-free
+    \texttt{@simd} sum over atoms.
+  & \texttt{ELJPotentials\allowbreak.jl:64--72}; \texttt{abstract\allowbreak.jl:372--380}
+  & 1.4--3.3$\times$ Ne55 (meas.); Ne13 within noise & trivial / low \\
+6 & Volume moves: for uniform scaling, each power term of the pair energy scales as
+    $s^{-(6+2k)}$, so $E_\text{new}$ follows from moments of the existing matrix; rebuild
+    the exact matrix only on accept. Swap instead of \texttt{deepcopy}; give
+    \texttt{NPTVariables.trial\_config} a concrete type.
+  & \texttt{MCMoves\allowbreak.jl:455}; \texttt{Ensembles\allowbreak.jl:161}
+  & 2--3$\times$ per volume move, about 1.2$\times$ overall for Ne108 (est.) & medium / medium \\
+7 & Threading granularity: today there is one \texttt{@threads} barrier per cycle. Run
+    each replica for several cycles inside one threaded region, up to the next exchange,
+    adjustment or sample.
+  & \texttt{MCRun\allowbreak.jl:42}
+  & 1.2--2$\times$ at 4 threads for 13--55 atoms (est.) & medium / medium \\
+8 & Statistics rows are stored as abstract \texttt{NamedTuple}s: boxed, dynamically
+    dispatched, and kept in RAM unless \texttt{stats\_filename} is set (about 2--3\,GB per
+    $10^6$ cycles $\times$ 32 replicas). Use a concretely typed row or column storage.
+  & \texttt{MCStates\allowbreak.jl:88}; \texttt{Reporter\allowbreak.jl:31}
+  & about 5\,\% for Ne13; large memory saving (est.) & low / low \\
+\bottomrule
+\end{tabularx}
+\caption{Optimisations, ranked by impact for typical use. ``meas.'' = measured A/B speed-up
+with bit-identical (to $10^{-15}$) results; ``est.'' = estimated.}
+\label{tab:perfopt}
+\end{table}
+
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar stacked, width=0.8\linewidth, height=6cm, bar width=8pt,
+  xlabel={speed-up ($\times$), measured}, xmin=1, xmax=14,
+  symbolic y coords={{\#5 ELJ, Ne55},{\#4 pair cache, Ne13},{\#3 EAM, Cu38},{\#2 distance2, NPT},{\#1 RuNNer delta},{\#1+\#1b RuNNer total}},
+  ytick=data, yticklabel style={font=\small}, legend style={font=\small, at={(0.98,0.03)}, anchor=south east}]
+  \addplot[fill=blue!55, draw=blue!70] coordinates {(1.4,{\#5 ELJ, Ne55}) (1.6,{\#4 pair cache, Ne13}) (1.25,{\#3 EAM, Cu38}) (3.4,{\#2 distance2, NPT}) (5.5,{\#1 RuNNer delta}) (7,{\#1+\#1b RuNNer total})};
+  \addplot[fill=blue!20, draw=blue!70] coordinates {(1.9,{\#5 ELJ, Ne55}) (0,{\#4 pair cache, Ne13}) (0.85,{\#3 EAM, Cu38}) (0.6,{\#2 distance2, NPT}) (0,{\#1 RuNNer delta}) (6,{\#1+\#1b RuNNer total})};
+  \legend{lower end of measured range, upper end}
+\end{axis}
+\end{tikzpicture}
+\caption{Measured A/B speed-ups from \cref{tab:perfopt} (bars start at $1\times$; the light
+segment spans the measured range across systems and repetitions).}
+\label{fig:perf}
+\end{figure}
+
+\paragraph{Priorities.}
+\begin{itemize}
+  \item For neural-network potentials, \#1/\#1b make simulations 7--13 times cheaper.
+  \item For periodic ELJ systems, \#2 is a one-line change worth 3--4$\times$.
+  \item For clusters with ELJ potentials, \#4 and \#5 together give about
+    1.5--2$\times$.
+  \item The largest saving in wall-clock time to a converged result, however, comes from
+    the exchange changes in \cref{sec:equilibration}. Those reduce the number of cycles
+    needed, rather than the cost per cycle.
+\end{itemize}

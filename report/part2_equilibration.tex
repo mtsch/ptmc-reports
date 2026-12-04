@@ -1,0 +1,414 @@
+% ---------------------------------------------------------------------------
+\section{Equilibration times}\label{sec:equilibration}
+% ---------------------------------------------------------------------------
+
+\subsection{Summary}
+
+\begin{enumerate}
+  \item \textbf{The package's exchange schedule is far too sparse.} \code{mc\_cycle!} makes
+    one exchange attempt, on one random neighbouring pair, with probability~0.1 per cycle.
+    With 51 temperatures each pair is therefore tried about once every 500 cycles.
+    In the shipped Ne55 run (\code{test/testing\_data/neon-55-100K}) no walker completes a
+    single round trip in 110\,000 cycles; the walkers diffuse over about 18 of the 51 slots.
+  \item \textbf{Deterministic even/odd (DEO) all-pairs exchange removes that bottleneck at
+    no cost}: it gives about 250 times more accepted swaps (347 $\to$ 89\,700 in 110k
+    cycles). It does \emph{not}, on its own, make Ne55 equilibrate in 110k cycles.
+  \item \textbf{The real bottleneck is physical: melting and freezing.} Near the transition
+    a single Ne55 replica switches between solid and liquid once every $10^5$--$10^6$
+    cycles, and a supercooled liquid needs $6\times10^4$ to $3\times10^5$ cycles to
+    freeze. Replica exchange cannot move walkers through the step in the flow fraction at
+    $T^*$ faster than this. All 110k-cycle runs, under every exchange variant, place the heat-capacity peak
+    at $T^*=12.8$--$13.4$\,K against the converged 12.15\,K from multicanonical sampling.
+    1M-cycle runs reach 12.3--12.4\,K.
+  \item \textbf{The \code{equilibration\_analysis} plateau can be misleading.} Ne55 runs
+    show plateaus in $T^*$ lasting more than $10^5$ cycles at the wrong value.
+  \item \textbf{Ne38 (double funnel) is not equilibrated after $3\times10^6$ cycles} with
+    either exchange scheme. The low-temperature structure, and the melting peak, still
+    depend on the starting structure, even though DEO gives about 200 round trips.
+  \item Step sizes reach their adapted values within about 1000 cycles, and exchange
+    acceptance is 0.5--0.85 throughout, so neither step-size adaptation nor the
+    temperature grid limits equilibration.
+\end{enumerate}
+
+The proposals, ranked, are in \cref{sec:eq-proposals}. In short:
+\begin{itemize}
+  \item make DEO the default;
+  \item report round trips and the flow fraction with every run;
+  \item test equilibration with two starts (solid and liquid) that must agree;
+  \item for systems with a first-order transition or several funnels, add a
+    generalised-ensemble method (multicanonical / Wang--Landau, or replica-exchange
+    Wang--Landau). A prototype built on the package's moves converges Ne55 at lower cost
+    than PT.
+\end{itemize}
+
+\subsection{Method}
+
+All experiments use a scratch PT driver (\code{eq/driver.jl}) built from the package's
+\code{MCState}, \code{mc\_move!}, \code{exc\_acceptance}, \code{exc\_trajectories!} and
+\code{update\_max\_stepsize!}. With default options it reproduces \code{MCRun.mc\_cycle!}
+exactly. It adds three things:
+\begin{itemize}
+  \item DEO exchange as an option;
+  \item walker tracking;
+  \item an option to adapt step sizes during equilibration only.
+\end{itemize}
+Analysis uses PR~88's \code{MultiHistogram}, \code{BlockedMultiHistogram} and
+\code{equilibration\_analysis} (default windows, first sixth discarded).
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\linewidth}{@{}lllX@{}}
+\toprule
+System & Ensemble & Replicas, $T$ range & Purpose \\
+\midrule
+Ne55 & NVT, sphere 14\,\AA & 51, 5--20\,K geometric & as \code{scripts/ne55.jl}; solid--liquid transition at 12.15\,K \\
+Ne38 & NVT, sphere 8\,\AA & 32, 2.5--12\,K geometric & double funnel (fcc truncated octahedron vs icosahedral) \\
+Ne32 & NPT, 1\,atm & 24, 15--45\,K & bulk fcc; volume moves \\
+\bottomrule
+\end{tabularx}
+\caption{Test systems. Neon uses the package's ELJ parameters. Cycle $=N$ displacement moves
+per replica (plus volume moves in NPT).}
+\label{tab:eq-systems}
+\end{table}
+
+\paragraph{Diagnostics.}
+\begin{description}
+  \item[hops] number of accepted swaps.
+  \item[span] how many slots a walker visits.
+  \item[round trip] a walker going from slot 1 to slot $n$ and back.
+  \item[flow fraction $f(T)$] the fraction of time that walkers at temperature $T$ last
+    visited the coldest slot rather than the hottest. In an optimal grid $f$ falls linearly
+    from 1 to 0. A step marks a bottleneck.
+  \item[$T^*$, $C_{V,\max}$] the heat-capacity peak from the multihistogram, recomputed in
+    sliding windows by \code{equilibration\_analysis}.
+\end{description}
+
+\paragraph{Reference value.} A Wang--Landau / multicanonical prototype (\code{eq/wl.jl})
+reuses \code{AtomDisplacement}, \code{generate\_move!}, \code{get\_energy!} and
+\code{swap\_config!}. It samples Ne55 flat in energy between $-10060$ and $-8400$\,K.
+Two independent runs, each analysed in two halves, all give $T^*=12.15$\,K (grid 0.05\,K)
+and $C_{V,\max}/k_B=975$--1087. This is the reference used below.
+
+\subsection{The shipped Ne55 data}
+
+\Cref{fig:shipped} shows the shipped 110k-cycle Ne55 run. Walker trajectories stay within
+a narrow band of slots and never cross the melting region. \code{equilibration\_analysis}
+returns a stable plateau at $T^*\approx12.65$\,K for the second half of the run. That is
+0.5\,K above the reference: the plateau shows stationarity of a non-ergodic run, not
+convergence.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.48\linewidth, height=5cm, xlabel={cycle}, ylabel={slot},
+  title={walker slot vs cycle}, ymin=0, ymax=52, legend style={font=\tiny, at={(1,0.5)}, anchor=east},
+  scaled x ticks=base 10:-3, xtick scale label code/.code={$\times10^3$}]
+  \foreach \w in {w1,w10,w20,w30,w40,w51} {
+    \addplot+[mark=none, thin] table[x=cycle, y=\w] {figs/shipped_walkers.dat};
+  }
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.48\linewidth, height=5cm, xlabel={window start (cycle)}, ylabel={$T^*$ (K)},
+  title={\code{equilibration\_analysis}}, ymin=11.5, ymax=16,
+  scaled x ticks=base 10:-3, xtick scale label code/.code={$\times10^3$}]
+  \addplot+[mark=none, thick] table[x=cycle, y=Tc] {figs/shipped_eqa.dat};
+  \addplot[dashed, red, domain=0:100000] {12.15};
+\end{axis}
+\end{tikzpicture}
+\caption{Shipped \code{neon-55-100K} data. Left: slot of six walkers. Right: sliding-window
+$T^*$; the dashed line is the multicanonical reference, 12.15\,K.}
+\label{fig:shipped}
+\end{figure}
+
+\subsection{Ne55: exchange schemes, grid and adaptation}
+
+\Cref{tab:ne55} compares the variants. Each 110k-cycle entry is the mean $\pm$ standard
+deviation over seeds (four seeds, two for the secondary variants).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Variant & cycles & seeds & hops & span & round trips & $T^*$ (K) \\
+\midrule
+package (0.1 single pair) & 110k & 4 & 347 & 20 & 0 & $12.9\pm0.2$ \\
+DEO every cycle           & 110k & 4 & 89\,700 & 45 & 0.75 & $13.1\pm0.1$ \\
+DEO every 10 cycles       & 110k & 2 & 8\,960 & 41 & 0 & $12.8\pm0.0$ \\
+DEO, adapt in eq.\ only   & 110k & 2 & 89\,700 & 45 & 1.5 & $13.2\pm0.2$ \\
+optimised grid + DEO      & 110k & 4 & 87\,100 & 45 & 0.25 & $12.9\pm0.2$ \\
+optimised grid + package  & 110k & 2 & 348 & 20 & 0 & $13.1\pm0.1$ \\
+package                   & 1M & 1 & 3\,210 & 34 & 0 & 12.26 \\
+DEO                       & 1M & 1 & 816\,000 & 46 & 1 & 12.36 \\
+\midrule
+multicanonical (reference) & $2\times$2M & -- & -- & -- & -- & 12.15 \\
+\bottomrule
+\end{tabular}
+\caption{Ne55, cold start (all replicas from the Mackay icosahedron of
+\code{scripts/ne55.jl}). ``Optimised grid'' places temperatures at equal increments of
+$\int\!\sqrt{C_V/k_B}\,d\ln T$, from a 1M-cycle $C_V$.}
+\label{tab:ne55}
+\end{table}
+
+\begin{itemize}
+  \item DEO raises replica mobility by more than two orders of magnitude: span goes from 20
+    to 45 slots. Even so, round trips stay at about one per $10^5$ cycles.
+  \item Exchange acceptance is 0.5--0.85 at every pair for both grids
+    (\cref{fig:ne55-flow}, right), so the temperature grid is not the limiting factor. The optimised
+    grid raises the minimum acceptance from 0.51 to 0.70, with no measurable effect on
+    $T^*$.
+  \item $T^*$ is biased high by 0.6--1\,K at 110k cycles, for every variant
+    (\cref{fig:ne55-cv}). The bias comes
+    from superheating: replicas started as solids stay solid above the true transition.
+  \item Adapting step sizes only during equilibration makes no difference. Step sizes
+    settle within the first 1000 cycles (\code{eq/figs/*\_displ.dat}).
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth, height=5.5cm, xlabel={window start (cycle)}, ylabel={$T^*$ (K)},
+  ymin=11.5, ymax=14, xmode=log, legend pos=north east, legend style={font=\small}]
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_package_1_110000_eqa.dat};
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_deo_1_110000_eqa.dat};
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_package_101_1000000_eqa.dat};
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_deo_101_1000000_eqa.dat};
+  \addplot[dashed, red, domain=1000:1000000] {12.15};
+  \legend{package 110k, DEO 110k, package 1M, DEO 1M, multicanonical}
+\end{axis}
+\end{tikzpicture}
+\caption{Sliding-window $T^*$ from \code{equilibration\_analysis} for Ne55. The 1M package
+run has a plateau at 12.65\,K from about 100k to 450k cycles before it drops. A
+110k-cycle run would have declared it converged.}
+\label{fig:ne55-eqa}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.5\linewidth, height=5cm, xlabel={$T$ (K)}, ylabel={flow fraction $f(T)$},
+  ymin=-0.05, ymax=1.05, legend pos=south west, legend style={font=\tiny}]
+  \addplot+[mark=*, mark size=1pt] table[x=T, y=f] {figs/ne55_deo_1_110000_flow.dat};
+  \addplot+[mark=square*, mark size=1pt] table[x=T, y=f] {figs/ne55_package_101_1000000_flow.dat};
+  \addplot[dashed, red] coordinates {(12.15,-0.05) (12.15,1.05)};
+  \legend{DEO 110k, package 1M}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.5\linewidth, height=5cm, xlabel={$T$ (K)}, ylabel={swap acceptance},
+  ymin=0, ymax=1, legend pos=south west, legend style={font=\tiny}]
+  \addplot+[mark=*, mark size=1pt] table[x=T, y=acc] {figs/ne55_package_1_110000_acc.dat};
+  \addplot+[mark=square*, mark size=1pt] table[x=T, y=acc] {figs/ne55_optgrid_deo_1_110000_acc.dat};
+  \addplot[dashed, red] coordinates {(12.15,0) (12.15,1)};
+  \legend{geometric grid, optimised grid}
+\end{axis}
+\end{tikzpicture}
+\caption{Ne55. Left: flow fraction. Both curves stay near 1 up to about 11\,K and fall
+steeply to below 0.15 by 14.3\,K: below the transition walkers have only ever been cold,
+and above it only ever hot. Right: exchange acceptance per neighbouring pair. It never
+drops below 0.5, so the bottleneck on the left is not an acceptance problem, and the
+exchange scheme cannot remove it.}
+\label{fig:ne55-flow}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth, height=5.5cm, xlabel={$T$ (K)}, ylabel={$C_V/k_B$},
+  xmin=9, xmax=16, legend pos=north west, legend style={font=\small}]
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_package_1_110000_cv.dat};
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_deo_1_110000_cv.dat};
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_package_101_1000000_cv.dat};
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_deo_101_1000000_cv.dat};
+  \addplot[very thick, black, dashed] table[x=T, y=Cv1] {figs/muca_cv.dat};
+  \legend{package 110k, DEO 110k, package 1M, DEO 1M, multicanonical}
+\end{axis}
+\end{tikzpicture}
+\caption{Ne55 configurational heat capacity. The 110k-cycle curves peak about 0.8\,K too
+high; the 1M-cycle curves approach the multicanonical reference (seed 1; seed 2 is
+indistinguishable at this scale apart from a 10\,\% lower peak).}
+\label{fig:ne55-cv}
+\end{figure}
+
+\subsection{Why: solid--liquid kinetics of a single replica}\label{sec:eq-kinetics}
+
+Single-replica runs without exchange (\code{eq/expC\_dwell.jl}, 1M cycles each) measure
+how often Ne55 crosses the transition at a fixed temperature (\cref{fig:dwell}):
+\begin{itemize}
+  \item 11.5\,K: solid, with one excursion of about 100k cycles.
+  \item 12.5\,K: solid for 90k cycles, then melts and stays liquid for the remaining
+    900k cycles, apart from one brief partial freeze.
+  \item 13.5\,K: melts after 40k cycles.
+\end{itemize}
+
+Quenches from a liquid equilibrated at 16\,K (\code{eq/expC\_freeze.jl}) freeze after
+$3.2\times10^5$ cycles at 12\,K, $1.1\times10^5$ at 11\,K, $6.5\times10^4$ at 10\,K and
+$1.5\times10^5$ at 9\,K. At 9\,K the cluster freezes into a defective solid ($-9750$\,K, not
+the $-10010$\,K Mackay icosahedron). At 10\,K it needs another $1.3\times10^5$ cycles to
+anneal.
+
+Replica exchange only moves configurations between temperatures; it does not make a
+configuration melt or freeze. Near $T^*$ the probability that a given slot holds a solid
+or a liquid relaxes on the time scale of these events, so $10^5$--$10^6$ cycles. That matches
+the observed convergence time of $T^*$.
+
+The multicanonical walk, by contrast, crosses the transition directly in energy: one-way
+tunnelling takes $1.6\times10^5$ and $3.5\times10^5$ cycles in the two runs
+(\cref{fig:dwell}, right). One multicanonical walker running 2M cycles costs
+$2\times10^6$ replica-cycles. A 51-replica PT run of 110k cycles costs $5.6\times10^6$
+replica-cycles and is still biased. A 1M-cycle PT run costs $5.1\times10^7$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.48\linewidth, height=5cm, xlabel={cycle}, ylabel={$E$ (K)},
+  title={single replica, no exchange}, legend style={font=\tiny}, legend pos=south east,
+  scaled x ticks=base 10:-5, xtick scale label code/.code={$\times10^5$}]
+  \addplot+[mark=none, thin] table[x=cycle, y=E] {figs/dwell_11.5.dat};
+  \addplot+[mark=none, thin] table[x=cycle, y=E] {figs/dwell_12.5.dat};
+  \addplot+[mark=none, thin] table[x=cycle, y=E] {figs/dwell_13.5.dat};
+  \legend{11.5\,K, 12.5\,K, 13.5\,K}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.48\linewidth, height=5cm, xlabel={cycle}, ylabel={$E$ (K)},
+  title={multicanonical walker},
+  scaled x ticks=base 10:-6, xtick scale label code/.code={$\times10^6$}]
+  \addplot+[mark=none, thin] table[x=cycle, y=E] {figs/muca_trace.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Left: Ne55 energy at fixed temperature; solid $\approx-9800$\,K, liquid
+$\approx-8900$\,K. Right: the multicanonical walker crosses the whole range repeatedly.}
+\label{fig:dwell}
+\end{figure}
+
+%HOTCOLD%
+
+\subsection{Ne38: two funnels}
+
+Ne38's global minimum is the fcc truncated octahedron. The icosahedral funnel has higher
+entropy and is the one a cooling liquid usually falls into. Runs of $3\times10^6$ cycles
+were started with all 32 replicas either in the fcc structure or in a quenched icosahedral
+structure. Structure is identified by the bond-order parameter $Q_4$ with a first-shell
+cutoff of 3.84\,\AA: fcc $\approx0.19$, icosahedral $\approx0.02$; the threshold used is 0.1.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Scheme & Start & round trips & $T^*$ (K) & $C_{V,\max}/k_B$ & fcc fraction, $T<5$\,K & slot 1 \\
+\midrule
+package & fcc & 0, 2 & $7.60\pm0.16$ & $204\pm2$ & 0.96, 0.96 & 0.99, 1.00 \\
+DEO     & fcc & 258, 102 & $7.52\pm0.23$ & $210\pm19$ & 0.95, 0.99 & 1.00, 1.00 \\
+package & ico & 17, 20 & $7.14\pm0.16$ & $162\pm1$ & 0.07, 0.07 & 0.33, 0.43 \\
+DEO     & ico & 205, 179 & $7.07\pm0.02$ & $163\pm10$ & 0.07, 0.00 & 0.37, 0.00 \\
+\bottomrule
+\end{tabular}
+\caption{Ne38 after $3\times10^6$ cycles, seeds 1 and 2. The fcc fractions are for the
+last quarter of each run: over the 14 slots below 5\,K, and at the coldest slot
+(2.5\,K).}
+\label{tab:ne38}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth, height=5cm, xlabel={cycle}, ylabel={fcc fraction ($T<5$\,K)},
+  ymin=-0.05, ymax=1.05, xmin=0, xmax=3000000, legend style={font=\tiny, at={(0.98,0.5)}, anchor=east},
+  scaled x ticks=base 10:-6, xtick scale label code/.code={$\times10^6$}]
+  \addplot[blue, thick] table[x=cycle, y=package_fcc_1] {figs/ne38_coldfcc.dat};
+  \addplot[blue, thick, dashed] table[x=cycle, y=deo_fcc_1] {figs/ne38_coldfcc.dat};
+  \addplot[red, thick] table[x=cycle, y=package_ico_1] {figs/ne38_coldfcc.dat};
+  \addplot[red, thick, dashed] table[x=cycle, y=deo_ico_1] {figs/ne38_coldfcc.dat};
+  \addplot[orange, thick] table[x=cycle, y=package_ico_2] {figs/ne38_coldfcc.dat};
+  \addplot[orange, thick, dashed] table[x=cycle, y=deo_ico_2] {figs/ne38_coldfcc.dat};
+  \legend{package fcc 1, DEO fcc 1, package ico 1, DEO ico 1, package ico 2, DEO ico 2}
+\end{axis}
+\end{tikzpicture}
+\caption{Ne38: fraction of configurations below 5\,K that are fcc, in windows of
+30\,000 cycles. The fcc and ico starts never meet.}
+\label{fig:ne38}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.7\linewidth, height=5cm, xlabel={$T$ (K)}, ylabel={$C_V/k_B$},
+  xmin=3, xmax=11, legend pos=north west, legend style={font=\small}]
+  \addplot+[mark=none, blue] table[x=T, y=Cv] {figs/ne38_package_fcc_1_3000000_cv.dat};
+  \addplot+[mark=none, blue, dashed] table[x=T, y=Cv] {figs/ne38_deo_fcc_1_3000000_cv.dat};
+  \addplot+[mark=none, red] table[x=T, y=Cv] {figs/ne38_package_ico_1_3000000_cv.dat};
+  \addplot+[mark=none, red, dashed] table[x=T, y=Cv] {figs/ne38_deo_ico_1_3000000_cv.dat};
+  \legend{fcc start (package), fcc start (DEO), ico start (package), ico start (DEO)}
+\end{axis}
+\end{tikzpicture}
+\caption{Ne38 heat capacity after $3\times10^6$ cycles: the curve depends on the start,
+not on the exchange scheme.}
+\label{fig:ne38-cv}
+\end{figure}
+
+What the table shows:
+\begin{itemize}
+  \item The result depends on the start. $T^*$ differs by 0.4--0.5\,K and $C_{V,\max}$ by 25\,\%
+    between starts, and these differences are larger than the seed-to-seed scatter
+    (\cref{fig:ne38-cv}).
+  \item In the ico-start runs typically one walker finds the fcc funnel. Because fcc is lower in
+    energy, exchange pushes it to the coldest slot, which therefore reads 0.3--0.4 fcc. The
+    other cold slots stay icosahedral.
+  \item In the fcc-start runs the fcc population erodes slowly at the warm end of the solid
+    range (0.73--0.91 at 5.3\,K by the end). Walkers that melt refreeze as icosahedra.
+  \item Hundreds of DEO round trips do not equilibrate the structure. A walker that crosses
+    the melting region and comes back refreezes into the icosahedral funnel. Round trips in
+    temperature are necessary but not sufficient.
+\end{itemize}
+This is the well-known LJ$_{38}$ problem: plain PT needs runs far longer than these, or
+structural moves: basin hopping or parallel-tempering basin sampling, and order-parameter-biased
+(umbrella) sampling in $Q_4$.
+
+%NPT%
+
+\subsection{Proposals}\label{sec:eq-proposals}
+
+The proposals are ranked by expected benefit per unit of effort, given the measurements
+above.
+
+\begin{enumerate}
+  \item \textbf{DEO exchange as the default} (small change in \code{MCRun.mc\_cycle!}).
+    Attempt all even pairs on even cycles and all odd pairs on odd cycles, every cycle or
+    every few cycles. It costs one energy comparison per pair. It gives $\sim250\times$
+    the accepted swaps and spans almost the whole grid. On its own it does not cure
+    the transition bottleneck, but it removes an artificial bottleneck that would otherwise dominate
+    every system without a sharp transition. Fix the slot-1 exchanged-flag bug (m2)
+    while there.
+  \item \textbf{Report mixing diagnostics with every run}: per-pair acceptance (already
+    collected), walker indices, round-trip count and flow fraction. A run with zero round
+    trips should warn. These diagnostics would have flagged every non-converged run in this
+    study, including the shipped data. \code{eq/eqtools.jl} contains working implementations.
+  \item \textbf{Two-start equilibration check.} Run (or allow) a cold start and a hot start
+    (or an fcc and an ico start) and accept the result only when $C_V(T)$ agrees within the
+    bootstrap error from \code{bootstrap\_heat\_capacity\_peak}. Superheating and
+    supercooling bias $T^*$ in opposite directions, so the two starts bracket the true
+    value. This is a much stronger test than a sliding-window plateau
+    (\cref{fig:shipped,fig:ne55-eqa}).
+  \item \textbf{A generalised-ensemble sampler} for first-order transitions and multiple
+    funnels. Options are multicanonical or Wang--Landau sampling (prototype in
+    \code{eq/wl.jl}, about 100 lines, built on the package's move types) or replica-exchange
+    Wang--Landau over overlapping energy windows, which parallelises. For Ne55 it gave
+    the converged $T^*$ in $2\times10^6$ replica-cycles. It slots into the existing
+    \code{MoveStrategy} framework as a different acceptance rule on the same moves.
+    The multihistogram tools can analyse its output after reweighting.
+  \item \textbf{Mixed starting configurations.} Start the hot half of the ladder from a
+    liquid and the cold half from the solid. For Ne38, start from both funnels.
+    This is cheap and halves the distance either phase must travel. It does not replace (3).
+  \item \textbf{Structural moves for multi-funnel systems}: basin-hopping or
+    parallel-tempering basin-sampling exchanges, or umbrella sampling in $Q_4$. These are needed for Ne38-type
+    clusters; neither DEO nor more cycles helps there.
+  \item \textbf{Step-size adaptation only during equilibration, with a cap.} It made no
+    measurable difference to equilibration, but the uncapped growth (M4) crashes runs. Adapting
+    throughout production also violates detailed balance in principle.
+  \item \textbf{Optimised temperature grid.} Spacing by $\sqrt{C_V}$ raised the minimum
+    acceptance from 0.5 to 0.7 but did not change $T^*$ convergence. Worth offering as a
+    feedback option, because it helps when acceptance drops near zero, but it is low priority here.
+\end{enumerate}
