@@ -72,6 +72,7 @@ M3 & Major & Older multihistogram code: overflow to NaN; wrong bin width & \text
 M4 & Major & Step-size adaptation runs during production and is unbounded & \texttt{MCRun\allowbreak.jl:70}, \texttt{Exchange\allowbreak.jl} \\
 M5 & Major & Shipped example scripts use wrong units, and the test suite runs them & \texttt{scripts/} \\
 M6 & Major & RuNNer with periodic boundaries: angles not minimum-image & \texttt{SymmFunc\allowbreak.jl}, \texttt{DeltaMatrix\allowbreak.jl} \\
+M7 & Major & NPT box capped at $1.8\times$ the \emph{initial} box length; high-$T$ results depend on the start & \texttt{MCStates\allowbreak.jl:101} \\
 D1 & Moderate & N$\sigma$T: stress term missing from the recorded Hamiltonian & \texttt{MCRun\allowbreak.jl:111} \\
 D2 & Moderate & Coarse binning biases low-temperature $C_V$ upward & \texttt{multihistogram\allowbreak.jl} (default 100 bins) \\
 D3 & Moderate & EAM with periodic boundaries has no cut-off; energy depends on $N$ & \texttt{EmbeddedAtomPotential\allowbreak.jl} \\
@@ -250,6 +251,18 @@ Distances use the minimum image, but the angles in the symmetry functions use ra
 coordinate differences (\texttt{SymmFunc\allowbreak.jl}, around line~236, and \texttt{DeltaMatrix\allowbreak.jl}).
 Translating Brass55 across a \texttt{CubicBC(40)} boundary changes $E$ from $-5.7$ to
 $+3.6$ or $+10.3\,E_h$. Nothing prevents this combination from being used.
+
+\subsubsection*{M7 --- NPT volume cap depends on the starting box}
+\code{MCState} sets \code{max\_boxlength = max\_length(bc)}, which is $1.8\times$ the
+box length of the configuration it is constructed from (\code{MCStates.jl:99--107}). Volume
+moves beyond it are rejected, so it acts as a hard wall at $5.8\,V_0$. Any replica that wants
+to expand further (vapour, or a cluster evaporating from a slab) piles up at the wall. Its
+volume, energy and the $C_V$ peak of the expansion then depend on the starting
+configuration. In bulk Ne32 at 1\,atm, cold and liquid starts give vapour volumes of 115,
+148 and 167\,\AA$^3$/atom, and expansion peaks at 40.4 and 38.9\,K
+(\cref{sec:eq-npt}). Restarting from a checkpoint also resets the cap to the checkpointed
+box. The cap should be an explicit, documented parameter, and runs should report the
+fraction of time spent at it.
 
 \subsubsection*{D1 --- Stress term missing from the recorded Hamiltonian}
 \texttt{hamiltonian\_value(::MCState, ::NPT)} (\texttt{MCRun\allowbreak.jl:111}) records $E+pV$.

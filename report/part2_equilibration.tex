@@ -19,12 +19,19 @@
     freeze. Replica exchange cannot move walkers through the step in the flow fraction at
     $T^*$ faster than this. All 110k-cycle runs, under every exchange variant, place the heat-capacity peak
     at $T^*=12.8$--$13.4$\,K against the converged 12.15\,K from multicanonical sampling.
-    1M-cycle runs reach 12.3--12.4\,K.
+    1M-cycle runs reach 12.3--12.4\,K; a 3M-cycle run gives 12.12\,K.
+  \item \textbf{Starting from the liquid biases the other way.} Hot (liquid) starts give
+    $T^*=11.3$\,K after $10^6$ cycles, and do not freeze at all within 110k cycles. Yet
+    they show the most round trips. Together, cold and hot starts bracket the true value,
+    which makes them a simple and reliable convergence test.
   \item \textbf{The \code{equilibration\_analysis} plateau can be misleading.} Ne55 runs
     show plateaus in $T^*$ lasting more than $10^5$ cycles at the wrong value.
   \item \textbf{Ne38 (double funnel) is not equilibrated after $3\times10^6$ cycles} with
     either exchange scheme. The low-temperature structure, and the melting peak, still
     depend on the starting structure, even though DEO gives about 200 round trips.
+  \item \textbf{In NPT, high-temperature replicas expand into an artificial volume cap}
+    (1.8 times the initial box length). This produces a start-dependent heat-capacity peak
+    near 40\,K for bulk Ne32.
   \item Step sizes reach their adapted values within about 1000 cycles, and exchange
     acceptance is 0.5--0.85 throughout, so neither step-size adaptation nor the
     temperature grid limits equilibration.
@@ -283,7 +290,80 @@ $\approx-8900$\,K. Right: the multicanonical walker crosses the whole range repe
 \label{fig:dwell}
 \end{figure}
 
-%HOTCOLD%
+\subsection{Ne55: cold versus hot start}\label{sec:eq-hotcold}
+
+A second set of runs started every replica from a liquid configuration equilibrated at
+16\,K (\code{eq/expA\_ne55.jl}, variants \code{deo\_hot} and \code{package\_hot}).
+\Cref{tab:hotcold} and \cref{fig:hotcold} compare them with the cold starts.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Start & Scheme & cycles & seeds & round trips & $T^*$ (K) & $C_{V,\max}/k_B$ \\
+\midrule
+cold (solid) & package & 110k & 4 & 0 & $12.9\pm0.2$ & $1030\pm80$ \\
+cold (solid) & DEO & 110k & 4 & 0.75 & $13.1\pm0.1$ & $1040\pm60$ \\
+hot (liquid) & package & 110k & 4 & 0 & $5.2\pm0.2^{\dagger}$ & $540\pm150$ \\
+hot (liquid) & DEO & 110k & 4 & 7.5 & $5.2\pm0.3^{\dagger}$ & $430\pm90$ \\
+cold (solid) & DEO & 1M & 1 & 1 & 12.36 & 1090 \\
+hot (liquid) & DEO & 1M & 1 & 33 & 11.29 & 518 \\
+cold (solid) & DEO & 3M & 1 & 4 & 12.12 & 967 \\
+\midrule
+\multicolumn{5}{@{}l}{multicanonical reference} & 12.15 & 975--1087 \\
+\bottomrule
+\end{tabular}
+\caption{Ne55 from cold and hot starts. $^{\dagger}$No replica froze in 110k cycles. The
+$C_V$ maximum sits at the lowest temperature of the grid (two of the four DEO seeds have
+no interior maximum at all), so this is not a melting peak.}
+\label{tab:hotcold}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth, height=5.2cm, xlabel={window start (cycle)}, ylabel={$T^*$ (K)},
+  ymin=4.5, ymax=14, legend pos=south east, legend style={font=\tiny},
+  scaled x ticks=base 10:-6, xtick scale label code/.code={$\times10^6$}]
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_deo_102_3000000_eqa.dat};
+  \addplot+[mark=none] table[x=cycle, y=Tc] {figs/ne55_deo_hot_101_1000000_eqa.dat};
+  \addplot[dashed, red, domain=0:3000000] {12.15};
+  \legend{{cold start (3M)}, {hot start (1M)}, multicanonical}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth, height=5.2cm, xlabel={$T$ (K)}, ylabel={$C_V/k_B$},
+  xmin=5, xmax=16, legend pos=north west, legend style={font=\tiny}]
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_deo_102_3000000_cv.dat};
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_deo_hot_101_1000000_cv.dat};
+  \addplot+[mark=none] table[x=T, y=Cv] {figs/ne55_deo_hot_1_110000_cv.dat};
+  \addplot[very thick, black, dashed] table[x=T, y=Cv1] {figs/muca_cv.dat};
+  \legend{cold 3M, hot 1M, hot 110k, multicanonical}
+\end{axis}
+\end{tikzpicture}
+\caption{Ne55, DEO exchange. Left: sliding-window $T^*$. The hot start approaches the
+reference from below and is still rising after $10^6$ cycles. The cold start reaches it from
+above and then fluctuates by $\pm0.4$\,K, because each window holds only a few
+solid--liquid switches. Right: heat capacity. The hot-start curves are the
+supercooled-liquid curve; their peak is broad and low.}
+\label{fig:hotcold}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{The two starts bracket the true value.} Hot starts give $T^*$ too low
+    (supercooling) and cold starts too high (superheating). At $10^6$ cycles the bracket
+    is $[11.29, 12.36]$\,K around the reference 12.15\,K. Only the 3M cold run lands on it.
+  \item \textbf{Round trips are a poor convergence indicator here.} The hot starts have the most round
+    trips: 7.5 per 110k cycles with DEO, and 33 per 1M. A liquid has no bottleneck in the
+    flow fraction, yet these runs are the furthest from the right answer. Round-trip counts
+    show that replicas mix. They do not show that the phases inside the replicas are
+    in equilibrium.
+  \item \textbf{A two-start test detects the problem at once.} At 110k cycles the cold and hot
+    starts disagree by 8\,K. At 1M they disagree by 1\,K. A run should not be trusted until
+    the two agree within the bootstrap error.
+\end{itemize}
+
 
 \subsection{Ne38: two funnels}
 
@@ -367,7 +447,57 @@ This is the well-known LJ$_{38}$ problem: plain PT needs runs far longer than th
 structural moves: basin hopping or parallel-tempering basin sampling, and order-parameter-biased
 (umbrella) sampling in $Q_4$.
 
-%NPT%
+\subsection{Bulk Ne32, NPT}\label{sec:eq-npt}
+
+A 32-atom fcc crystal in a cubic box at 1\,atm, with 24 replicas from 15 to 45\,K and $10^6$
+cycles. The runs start either from the $T=0$ lattice (cold) or from a liquid equilibrated at
+36\,K (hot). \Cref{fig:npt} shows the mean volume per atom in the last quarter of each run.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth, height=5.5cm, xlabel={$T$ (K)}, ylabel={$V/N$ (\AA$^3$)},
+  ymode=log, ymin=18, ymax=250, xmin=14, xmax=46, ytick={20,30,50,100,200},
+  yticklabels={20,30,50,100,200}, legend pos=north west, legend style={font=\small}]
+  \addplot+[mark=*, mark size=1.2pt] table[x=T, y=deo_1] {figs/npt_volume.dat};
+  \addplot+[mark=square*, mark size=1.2pt] table[x=T, y=package_1] {figs/npt_volume.dat};
+  \addplot+[mark=triangle*, mark size=1.5pt] table[x=T, y=deo_hot_1] {figs/npt_volume.dat};
+  \addplot+[mark=diamond*, mark size=1.5pt] table[x=T, y=deo_hot_2] {figs/npt_volume.dat};
+  \addplot[dashed, gray, domain=37:45] {121};
+  \addplot[dashed, gray, domain=37:45] {175};
+  \addplot[dashed, gray, domain=37:45] {157};
+  \legend{cold DEO, cold package, hot DEO seed 1, hot DEO seed 2}
+\end{axis}
+\end{tikzpicture}
+\caption{Bulk Ne32 at 1\,atm: volume per atom against temperature. The dashed lines are
+$1.8^3 V_0$, the volume cap set by \code{max\_length(::CubicBC)} from each run's starting
+volume $V_0$: 20.8, 30.1 and 26.9\,\AA$^3$/atom. For comparison, an ideal gas at 45\,K and
+1\,atm has about 6100\,\AA$^3$/atom.}
+\label{fig:npt}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Solid and liquid branches are reproducible.} The liquid starts freeze
+    within 250k--500k cycles at $T\le30$\,K. After that the solid volumes agree with the
+    cold start to 0.1\,\AA$^3$. The supercooled liquid crystallises quickly here because a
+    periodic box has no surface to stabilise it.
+  \item \textbf{Melting is superheated.} The crystal stays solid up to about 31\,K, against
+    24.5\,K for real neon at 1\,atm. A small periodic crystal has no surface to nucleate
+    melting. The cold and hot starts differ slightly between 30 and 33\,K: the
+    two-phase region is not converged in $10^6$ cycles.
+  \item \textbf{The high-temperature states hit an artificial wall.} Above about 38\,K the
+    system wants to vaporise. The box then expands until it reaches
+    \code{max\_boxlength}, which \code{MCState} sets to 1.8 times the \emph{initial} box
+    length (\code{MCStates.jl:101}). The vapour volume is therefore $5.8\,V_0$. It depends
+    on the starting configuration (115, 148 or 167\,\AA$^3$/atom) and is far below the
+    equilibrium vapour volume. The $C_V$ peak near 40\,K, the largest in these runs, is
+    the expansion into this wall. Its position and height move with the start: $T^*=40.4$
+    against 38.9\,K, and $C_{V,\max}/k_B=1730$ against 2800. This is a correctness problem
+    as well as an equilibration problem; see M7 in \cref{sec:correctness}.
+  \item Exchange acceptance falls to 0.2--0.25 across the expansion. DEO gives 3.5--10
+    round trips per $10^6$ cycles, the package scheme 0--2.
+\end{itemize}
+
 
 \subsection{Proposals}\label{sec:eq-proposals}
 
@@ -384,13 +514,14 @@ above.
     while there.
   \item \textbf{Report mixing diagnostics with every run}: per-pair acceptance (already
     collected), walker indices, round-trip count and flow fraction. A run with zero round
-    trips should warn. These diagnostics would have flagged every non-converged run in this
-    study, including the shipped data. \code{eq/eqtools.jl} contains working implementations.
+    trips should warn. These diagnostics would have flagged the cold-start runs in this study,
+    including the shipped data. They would not have flagged the hot starts
+    (\cref{sec:eq-hotcold}), which is why (3) is also needed. \code{eq/eqtools.jl} contains working implementations.
   \item \textbf{Two-start equilibration check.} Run (or allow) a cold start and a hot start
     (or an fcc and an ico start) and accept the result only when $C_V(T)$ agrees within the
     bootstrap error from \code{bootstrap\_heat\_capacity\_peak}. Superheating and
     supercooling bias $T^*$ in opposite directions, so the two starts bracket the true
-    value. This is a much stronger test than a sliding-window plateau
+    value: $[11.3, 12.4]$\,K around 12.15\,K at $10^6$ cycles (\cref{tab:hotcold}). This is a much stronger test than a sliding-window plateau
     (\cref{fig:shipped,fig:ne55-eqa}).
   \item \textbf{A generalised-ensemble sampler} for first-order transitions and multiple
     funnels. Options are multicanonical or Wang--Landau sampling (prototype in
@@ -408,6 +539,9 @@ above.
   \item \textbf{Step-size adaptation only during equilibration, with a cap.} It made no
     measurable difference to equilibration, but the uncapped growth (M4) crashes runs. Adapting
     throughout production also violates detailed balance in principle.
+  \item \textbf{NPT volume cap.} Make \code{max\_boxlength} an explicit physical choice,
+    not 1.8 times the starting box, and report how often replicas sit at the cap. If the
+    vapour is not of interest, keep the ladder below the boiling region (M7).
   \item \textbf{Optimised temperature grid.} Spacing by $\sqrt{C_V}$ raised the minimum
     acceptance from 0.5 to 0.7 but did not change $T^*$ convergence. Worth offering as a
     feedback option, because it helps when acceptance drops near zero, but it is low priority here.
