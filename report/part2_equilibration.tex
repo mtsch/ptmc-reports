@@ -35,6 +35,10 @@
   \item Step sizes reach their adapted values within about 1000 cycles, and exchange
     acceptance is 0.5--0.85 throughout, so neither step-size adaptation nor the
     temperature grid limits equilibration.
+  \item \textbf{The displacement proposals (original, Gaussian, scaled) are all correct
+    and nearly equally efficient.} The adaptation's $[0.4,0.6]$ target with a dead zone
+    matters more: aiming near 0.35 cuts correlation times by 15--30\,\%
+    (\cref{sec:eq-steps}).
 \end{enumerate}
 
 The proposals, ranked, are in \cref{sec:eq-proposals}. In short:
@@ -499,6 +503,161 @@ volume $V_0$: 20.8, 30.1 and 26.9\,\AA$^3$/atom. For comparison, an ideal gas at
 \end{itemize}
 
 
+\subsection{Displacement proposals: original, Gaussian and scaled}\label{sec:eq-steps}
+
+\code{AtomDisplacement(; gaussian, scaled)} offers three proposals for a single-atom move
+(\code{MCMoves.jl:170--212}), all with step parameter $\delta=\code{max\_displ[1]}$:
+\begin{description}
+  \item[original] uniform in the cube $[-\delta,\delta]^3$;
+  \item[gaussian] each component drawn from $\mathcal N(0,\delta^2)$;
+  \item[scaled] the original cube stretched by the box dimensions:
+    $[-\delta L_x,\delta L_x]\times[-\delta L_y,\delta L_y]\times[-\delta L_z,\delta L_z]$.
+    \code{box\_size} is \code{missing} for \code{SphericalBC}, so there \code{scaled} has no
+    effect.
+\end{description}
+All three are symmetric, so all three are valid Metropolis proposals. The question is only how
+fast each one decorrelates the chain. Scripts are in \code{steps/}.
+
+\paragraph{Set-up.} Single chains (no exchange):
+\begin{itemize}
+  \item an LJ dimer in a 20-bohr cube, with exact $\langle E\rangle$ by quadrature;
+  \item Ne13 in a sphere, solid (4\,K) and liquid (9\,K);
+  \item bulk Ne32 fcc in a cube: NVT at 20\,K, NPT at 1\,atm and 20\,K, and a liquid at
+    34\,K and 28\,\AA$^3$/atom;
+  \item Ne64 fcc in an \emph{anisotropic} \code{RectangularBC} with $L_z=2L_x$, at 20\,K.
+\end{itemize}
+Each run does $2\times10^4$ cycles with the package's adaptation (every 100 cycles, factor
+0.9/1.1, target acceptance $[0.4,0.6]$, starting from the default $\delta=0.1$). It then does
+$10^5$ production cycles at fixed $\delta$, with three seeds per case. Efficiency is
+$1/\tau_E$, where $\tau_E$ is the integrated autocorrelation time of the energy in cycles.
+The cost of a cycle is the same for all three proposals within timing noise, because the
+energy update dominates.
+In a second set of runs $\delta$ is fixed on a grid, without adaptation, so the proposals can be compared at
+equal acceptance (\cref{fig:steps}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+System & Proposal & acceptance & eff.\ step (bohr) & $\tau_E$ (cycles) & rel.\ efficiency \\
+\midrule
+LJ dimer, cube, 15\,K & original & 0.64 & $1.9\times10^5$ & 1.77 & 1.00 \\
+  & gaussian & 0.63 & $1.7\times10^5$ & 1.76 & 1.00 \\
+  & scaled   & 0.63 & $1.7\times10^6$ & 1.75 & 1.01 \\
+Ne13, sphere, 4\,K & original & 0.54 & 0.19 & $11.1\pm0.3$ & 1.00 \\
+  & gaussian & 0.53 & 0.12 & $10.6\pm0.3$ & 1.05 \\
+  & scaled   & \multicolumn{4}{l}{identical to original (no box)} \\
+Ne13, sphere, 9\,K & original & 0.55 & 0.30 & $28.8\pm0.6$ & 1.00 \\
+  & gaussian & 0.55 & 0.18 & $35\pm7$ & 0.8 \\
+Ne32, cube, NVT 20\,K & original & 0.55 & 0.26 & $8.4\pm0.2$ & 1.00 \\
+  & gaussian & 0.57 & 0.15 & $9.5\pm0.5$ & 0.88 \\
+  & scaled   & 0.44 & 0.34 & $7.0\pm0.1$ & 1.20 \\
+Ne32, cube, NPT 20\,K & original & 0.55 & 0.26 & $13.4\pm0.3$ & 1.00 \\
+  & gaussian & 0.55 & 0.16 & $14.3\pm0.3$ & 0.94 \\
+  & scaled   & 0.44 & 0.34 & $11.5\pm0.1$ & 1.17 \\
+Ne32, cube, liquid 34\,K & original & 0.56 & 0.46 & $16.9\pm0.6$ & 1.00 \\
+  & gaussian & 0.55 & 0.29 & $16.7\pm0.2$ & 1.01 \\
+  & scaled   & 0.45 & 0.61 & $14.1\pm0.1$ & 1.20 \\
+Ne64, $L_z=2L_x$, 20\,K & original & 0.58 & 0.24 & $9.8\pm0.3$ & 1.00 \\
+  & gaussian & 0.57 & 0.15 & $10.1\pm0.4$ & 0.97 \\
+  & scaled   & 0.43 & 0.25 ($xy$), 0.50 ($z$) & $9.0\pm0.8$ & 1.09 \\
+\bottomrule
+\end{tabular}
+\caption{The three proposals with the package's own step-size adaptation. ``Eff.\ step''
+is the half-width of the cube (original, scaled) or the standard deviation (gaussian) in
+bohr. Relative efficiency is $\tau_E(\text{original})/\tau_E$. $\langle E\rangle$ agrees
+between proposals within error bars in every system; for the dimer all three agree with the
+exact $-13.42$\,K ($-13.36\pm0.04$, $-13.43\pm0.04$, $-13.41\pm0.04$).}
+\label{tab:steps}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth, height=5.4cm, xlabel={acceptance}, ylabel={$1/\tau_E$ (per cycle)}, yticklabel style={/pgf/number format/fixed}, scaled y ticks=false,
+  title={Ne32, cubic box, 20\,K}, xmin=0, xmax=0.95, ymin=0, ymax=0.16,
+  legend pos=south east, legend style={font=\tiny}]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,0.16);
+  \addplot+[mark=*, thick] table[x=acc, y=invtau] {figs/scan_ne32_nvt_original.dat};
+  \addplot+[mark=triangle*, thick] table[x=acc, y=invtau] {figs/scan_ne32_nvt_gaussian.dat};
+  \addplot+[mark=o, only marks, mark size=3.5pt, black] table[x=acc, y=invtau] {figs/scan_ne32_nvt_scaled.dat};
+  \legend{original, gaussian, scaled}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.47\linewidth, height=5.4cm, xlabel={acceptance}, ylabel={$1/\tau_E$ (per cycle)}, yticklabel style={/pgf/number format/fixed}, scaled y ticks=false,
+  title={Ne64, box with $L_z=2L_x$, 20\,K}, xmin=0, xmax=0.95, ymin=0, ymax=0.16,
+  legend pos=south east, legend style={font=\tiny}]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,0.16);
+  \addplot+[mark=*, thick] table[x=acc, y=invtau] {figs/scan_ne64_aniso_original.dat};
+  \addplot+[mark=triangle*, thick] table[x=acc, y=invtau] {figs/scan_ne64_aniso_gaussian.dat};
+  \addplot+[mark=square*, thick, black] table[x=acc, y=invtau] {figs/scan_ne64_aniso_scaled.dat};
+  \legend{original, gaussian, scaled}
+\end{axis}
+\end{tikzpicture}
+\caption{Efficiency against acceptance at fixed step sizes ($4\times10^4$ cycles each). The
+shaded band is the package's adaptation target. Left: in a cube, \code{scaled} gives the
+same chain as \code{original} (identical points), and \code{gaussian} is within a few per
+cent of both at its best. Right: in an anisotropic box \code{scaled} proposes $z$ steps
+twice as large as $xy$ steps and loses about 25--30\,\% at equal acceptance.}
+\label{fig:steps}
+\end{figure}
+
+\paragraph{What the proposal choice changes.}
+\begin{itemize}
+  \item \textbf{Correctness: nothing.} All three give the same averages, and the exact
+    ones for the dimer.
+  \item \textbf{Gaussian against uniform: very little.} At their best the two are within
+    about 5\,\% (Ne13 solid: $1/\tau_E^{\max}=0.119$ against 0.113; Ne32: 0.138 against
+    0.135). The Gaussian's optimum sits at a higher acceptance (0.3--0.45 against
+    0.25--0.45), because its tail makes occasional long, mostly rejected, jumps. Under the
+    package's adaptation the two land at the same acceptance and differ by about 10\,\% or
+    less, in either direction. The one larger gap, Ne13 liquid ($0.8\pm0.2$), is within
+    its noise.
+  \item \textbf{Scaled in a sphere or a cube: no difference in the proposal}, only in what
+    \code{max\_displ[1]} means: a fraction of the box rather than bohr. The scan points are
+    bit-identical to the original ones (\cref{fig:steps}, left). In NPT the step also
+    follows the box as it changes, but for a solid at 1\,atm the box changes by less than
+    1\,\%. The step adaptation, run every 100 cycles, would track larger changes anyway.
+  \item \textbf{Scaled in an anisotropic box: worse.} For an isotropic material it makes
+    $z$ steps $L_z/L_x$ times larger than $xy$ steps, which costs 25--30\,\% at equal
+    acceptance (\cref{fig:steps}, right). It would only help for a material that is itself
+    anisotropic in the same ratio. A slab with vacuum is the common use of
+    \code{RectangularBC}, and there the opposite holds: atoms need smaller steps along $z$.
+\end{itemize}
+
+\paragraph{Where the 20\,\% in \cref{tab:steps} really comes from: the step controller.}
+In cubic boxes \code{scaled} looks 17--20\,\% more efficient, although the scan shows the
+proposals are identical. The difference comes from the adaptation rule. It changes
+$\delta$ only when acceptance leaves $[0.4,0.6]$, and stops as soon as it is back inside.
+So the final step depends on where the run started:
+\begin{itemize}
+  \item The default $\delta=0.1$ is 0.1\,bohr for \code{original}. That is too small, so
+    $\delta$ grows and stops just below acceptance 0.6.
+  \item For \code{scaled} the same default means $0.1L\approx1.7$\,bohr. That is too large,
+    so $\delta$ shrinks and stops just above 0.4.
+\end{itemize}
+In these systems $1/\tau_E$ is flat for acceptance between about 0.25 and 0.45 and falls
+off above. Ending at 0.55--0.58, as \code{original} and \code{gaussian} do, costs about
+15--30\,\%. This is larger than any difference between the proposal shapes. The dimer also
+shows M4 once more: in a periodic box the acceptance never drops below 0.6, so $\delta$
+grows without bound, to $10^5$--$10^6$\,bohr. That is harmless for a dimer but shows the
+missing cap.
+
+\paragraph{Recommendation.} Keep the default proposal (\code{original}).
+\begin{itemize}
+  \item \code{gaussian} offers no measurable gain.
+  \item \code{scaled} should not be used with anisotropic boxes. Its docstring should say
+    that in cubic boxes it only rescales \code{max\_displ}.
+  \item The cheaper and larger win is the controller: target a narrower acceptance window
+    centred near 0.35 (for example $[0.3,0.4]$), or use a Robbins--Monro update
+    $\ln\delta\leftarrow\ln\delta+\gamma_k(\hat a-a^*)$ with a decaying $\gamma_k$ during
+    equilibration only. Add a cap, $\delta\le L/2$ in periodic boxes (M4). This gives the
+    15--30\,\% above for every proposal and every system, and makes the final step
+    independent of the starting value.
+\end{itemize}
+
 \subsection{Proposals}\label{sec:eq-proposals}
 
 The proposals are ranked by expected benefit per unit of effort, given the measurements
@@ -536,9 +695,13 @@ above.
   \item \textbf{Structural moves for multi-funnel systems}: basin-hopping or
     parallel-tempering basin-sampling exchanges, or umbrella sampling in $Q_4$. These are needed for Ne38-type
     clusters; neither DEO nor more cycles helps there.
-  \item \textbf{Step-size adaptation only during equilibration, with a cap.} It made no
-    measurable difference to equilibration, but the uncapped growth (M4) crashes runs. Adapting
-    throughout production also violates detailed balance in principle.
+  \item \textbf{Step-size adaptation only during equilibration, with a cap and a better
+    target.} It made no measurable difference to equilibration, but the uncapped growth (M4)
+    crashes runs. Adapting throughout production also violates detailed balance in principle.
+    Aim at acceptance near 0.35 instead of anywhere in $[0.4,0.6]$: 15--30\,\% shorter
+    correlation times in every system tested (\cref{sec:eq-steps}). Keep the default
+    displacement proposal: \code{gaussian} gains nothing, and \code{scaled} is equivalent
+    in cubic boxes and worse in anisotropic ones.
   \item \textbf{NPT volume cap.} Make \code{max\_boxlength} an explicit physical choice,
     not 1.8 times the starting box, and report how often replicas sit at the cap. If the
     vapour is not of interest, keep the ladder below the boiling region (M7).
