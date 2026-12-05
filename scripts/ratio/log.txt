@@ -1,0 +1,46 @@
+r=1.0 seed=1 m=13 tau1=2.468 tau1_blk=3.431 tau8=1.732 roundtrips=4565 per_1e5_sweeps=1140.0 time=25.3
+r=0.5 seed=1 m=6 tau1=1.907 tau1_blk=2.135 tau8=1.173 roundtrips=6407 per_1e5_sweeps=1600.0 time=26.3
+r=0.25 seed=1 m=3 tau1=1.839 tau1_blk=2.583 tau8=1.204 roundtrips=7907 per_1e5_sweeps=1980.0 time=31.2
+r=0.0769 seed=1 m=1 tau1=1.896 tau1_blk=2.985 tau8=1.266 roundtrips=13423 per_1e5_sweeps=3360.0 time=45.9
+r=4.0 seed=1 m=52 tau1=4.809 tau1_blk=4.617 tau8=4.19 roundtrips=2191 per_1e5_sweeps=548.0 time=22.5
+r=2.0 seed=1 m=26 tau1=3.444 tau1_blk=3.613 tau8=2.62 roundtrips=3267 per_1e5_sweeps=817.0 time=23.8
+r=8.0 seed=1 m=104 tau1=7.041 tau1_blk=6.339 tau8=6.852 roundtrips=1295 per_1e5_sweeps=324.0 time=22.6
+r=1.0 seed=2 m=13 tau1=2.495 tau1_blk=3.361 tau8=1.768 roundtrips=4380 per_1e5_sweeps=1100.0 time=23.8
+r=0.5 seed=2 m=6 tau1=1.918 tau1_blk=1.566 tau8=1.159 roundtrips=6506 per_1e5_sweeps=1630.0 time=27.9
+r=0.25 seed=2 m=3 tau1=1.831 tau1_blk=2.405 tau8=1.206 roundtrips=8258 per_1e5_sweeps=2060.0 time=31.8
+r=0.0769 seed=2 m=1 tau1=1.815 tau1_blk=2.216 tau8=1.272 roundtrips=13244 per_1e5_sweeps=3310.0 time=46.1
+r=4.0 seed=2 m=52 tau1=4.696 tau1_blk=3.531 tau8=4.295 roundtrips=2095 per_1e5_sweeps=524.0 time=22.3
+r=2.0 seed=2 m=26 tau1=3.323 tau1_blk=4.0 tau8=2.631 roundtrips=3161 per_1e5_sweeps=790.0 time=24.3
+r=8.0 seed=2 m=104 tau1=7.007 tau1_blk=7.754 tau8=6.785 roundtrips=1426 per_1e5_sweeps=356.0 time=24.0
+r=0.0769 seed=3 m=1 tau1=1.889 tau1_blk=3.32 tau8=1.289 roundtrips=13753 per_1e5_sweeps=3440.0 time=47.7
+r=0.5 seed=3 m=6 tau1=1.956 tau1_blk=2.137 tau8=1.192 roundtrips=6729 per_1e5_sweeps=1680.0 time=28.2
+r=1.0 seed=3 m=13 tau1=2.593 tau1_blk=3.134 tau8=1.769 roundtrips=4546 per_1e5_sweeps=1140.0 time=24.7
+r=0.25 seed=3 m=3 tau1=1.899 tau1_blk=2.251 tau8=1.179 roundtrips=8625 per_1e5_sweeps=2160.0 time=32.6
+system=ne32_npt p=1.0 seed=1 tauE=10.59 tauE_blk=9.832 tauV=5.069 tauV_blk=4.942 V=21.21
+system=ne32_npt p=0.5 seed=1 tauE=13.6 tauE_blk=14.2 tauV=9.726 tauV_blk=12.28 V=21.22
+system=ne32_npt p=0.25 seed=1 tauE=14.9 tauE_blk=16.18 tauV=15.09 tauV_blk=16.0 V=21.21
+r=8.0 seed=3 m=104 tau1=6.888 tau1_blk=5.2 tau8=6.566 roundtrips=1305 per_1e5_sweeps=326.0 time=23.0
+r=4.0 seed=3 m=52 tau1=4.836 tau1_blk=3.634 tau8=3.982 roundtrips=2047 per_1e5_sweeps=512.0 time=23.1
+r=2.0 seed=3 m=26 tau1=3.436 tau1_blk=3.364 tau8=2.637 roundtrips=2935 per_1e5_sweeps=734.0 time=25.6
+system=ne32_npt p=0.125 seed=1 tauE=16.96 tauE_blk=15.02 tauV=25.03 tauV_blk=22.66 V=21.2
+system=ne108_npt p=0.25 seed=1 tauE=17.39 tauE_blk=21.2 tauV=15.23 tauV_blk=18.22 V=21.3
+system=ne108_npt p=0.5 seed=1 tauE=14.31 tauE_blk=17.01 tauV=9.243 tauV_blk=11.47 V=21.3
+system=ne108_npt p=0.125 seed=1 tauE=20.22 tauE_blk=18.97 tauV=29.3 tauV_blk=20.98 V=21.3
+system=ne108_npt p=1.0 seed=1 tauE=12.43 tauE_blk=15.96 tauV=5.55 tauV_blk=7.982 V=21.3
+system=ne32_npt_vliq p=1.0 seed=1 tauE=106.4 tauE_blk=111.4 tauV=92.9 tauV_blk=94.78 V=28.35
+system=ne32_npt_vliq p=0.5 seed=1 tauE=107.1 tauE_blk=85.52 tauV=96.44 tauV_blk=76.92 V=28.25
+system=ne32_npt_vliq p=0.25 seed=1 tauE=105.5 tauE_blk=102.4 tauV=99.28 tauV_blk=98.86 V=28.11
+system=ne32_npt_vliq p=0.125 seed=1 tauE=241.3 tauE_blk=202.2 tauV=257.6 tauV_blk=223.3 V=28.18
+system=ne32_npt p=0.5 seed=2 tauE=11.86 tauE_blk=10.29 tauV=8.104 tauV_blk=8.22 V=21.21
+system=ne32_npt p=1.0 seed=2 tauE=11.19 tauE_blk=10.54 tauV=5.281 tauV_blk=4.263 V=21.22
+system=ne32_npt p=0.25 seed=2 tauE=14.88 tauE_blk=18.67 tauV=15.75 tauV_blk=18.49 V=21.19
+system=ne32_npt p=0.125 seed=2 tauE=19.1 tauE_blk=17.62 tauV=26.07 tauV_blk=27.19 V=21.23
+system=ne108_npt p=0.125 seed=2 tauE=20.28 tauE_blk=28.49 tauV=26.65 tauV_blk=34.57 V=21.3
+system=ne108_npt p=0.25 seed=2 tauE=16.6 tauE_blk=12.23 tauV=16.76 tauV_blk=13.47 V=21.31
+system=ne108_npt p=0.5 seed=2 tauE=14.18 tauE_blk=13.75 tauV=9.804 tauV_blk=10.96 V=21.3
+system=ne108_npt p=1.0 seed=2 tauE=14.57 tauE_blk=18.83 tauV=6.305 tauV_blk=9.491 V=21.31
+system=ne32_npt_vliq p=1.0 seed=2 tauE=101.9 tauE_blk=78.36 tauV=88.3 tauV_blk=67.42 V=28.16
+system=ne32_npt_vliq p=0.5 seed=2 tauE=104.4 tauE_blk=98.29 tauV=93.4 tauV_blk=88.92 V=28.3
+system=ne32_npt_vliq p=0.25 seed=2 tauE=119.9 tauE_blk=138.3 tauV=112.0 tauV_blk=130.3 V=28.08
+system=ne32_npt_vliq p=0.125 seed=2 tauE=2429.0 tauE_blk=573.3 tauV=1970.0 tauV_blk=470.5 V=27.5
+DONE

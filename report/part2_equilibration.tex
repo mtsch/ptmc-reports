@@ -895,6 +895,128 @@ index as the atom index (\code{MCMoves.jl:70}). Any \code{MoveStrategy} in which
     (\cref{sec:eq-kinetics}), not the proposal.
 \end{itemize}
 
+\subsection{How many atom moves per cycle?}\label{sec:eq-ratio}
+
+A cycle in the package is $N$ attempted atom moves per replica, where $N$ is the number of atoms.
+It also contains at most one volume move and one exchange attempt, plus fixed
+bookkeeping. The number $N$ itself has no special meaning. What matters is how often each other kind
+of work happens \emph{per atom move}. Each was varied separately below. Scripts are in \code{ratio/}.
+Because of M8, the move loops call \code{mc\_move!} on each move type directly, with a
+random atom index, rather than going through \code{MoveStrategy}.
+
+\paragraph{Exchange frequency.} The test is Ne13 with 16 replicas from 4 to 14\,K and DEO
+exchange after every $m$ atom moves per replica. Each run is $4\times10^5$ sweeps (one sweep is $N$
+atom moves per replica) with three seeds. Round trips are counted after every exchange round.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Exchange every & round trips & $\tau_E$, 4\,K & $\tau_E$, 7.6\,K & round trips & $\tau_E(4\,\text{K})$ & $\tau_E(7.6\,\text{K})$ \\
+ & per $10^5$ sweeps & (sweeps) & (sweeps) & per CPU s (rel.) & $\times$ CPU (rel.) & $\times$ CPU (rel.) \\
+\midrule
+1 move    & 3370 & 1.87 & 1.28 & 1.58 & 1.40 & 1.38 \\
+$N/4$     & 2070 & 1.86 & 1.20 & 1.41 & 0.95 & 0.88 \\
+$N/2$     & 1640 & 1.93 & 1.18 & 1.30 & \textbf{0.85} & \textbf{0.75} \\
+$N$ (one per cycle) & 1130 & 2.52 & 1.76 & 1.00 & 1.00 & 1.00 \\
+$2N$      & 780  & 3.40 & 2.63 & 0.69 & 1.35 & 1.50 \\
+$4N$      & 530  & 4.78 & 4.16 & 0.51 & 1.74 & -- \\
+$8N$      & 335  & 6.98 & 6.73 & 0.31 & 2.61 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Ne13, DEO exchange after every $m$ atom moves per replica, mean of three seeds. The
+last three columns include the CPU cost of the exchanges themselves, relative to one
+exchange round per sweep. For the last two, lower is better.}
+\label{tab:exchratio}
+\end{table}
+
+\begin{itemize}
+  \item Round trips rise steadily with exchange frequency, three times as many at every move as at
+    every $N$ moves. This agrees with the theory that more frequent swaps never slow mixing, and that
+    the infinite-swap limit is optimal.
+  \item The energy correlation time improves down to an exchange every $N/2$ moves, by
+    25--33\,\% against every $N$, and then levels off.
+  \item With the cheap neon potential, an exchange round costs about as much as 13 atom moves, so very frequent
+    exchanges lose per CPU second. The best per CPU second is every $N/2$ to $N/4$ moves: 30--40\,\%
+    more round trips and 15--25\,\% shorter $\tau_E$ than every $N$. For EAM or RuNNer an
+    atom move costs 3.5\,µs to 1.3\,ms and exchanges are effectively free, so the per-sweep gains
+    in \cref{tab:exchratio} apply in full.
+  \item All of this is second order next to the package's actual exchange rate. One random pair with probability 0.1 per
+    cycle means each pair is tried roughly every 500 cycles with 51 replicas
+    (\cref{sec:equilibration}).
+\end{itemize}
+
+\paragraph{Volume-move frequency.} The test is bulk Ne32 and Ne108 (fcc, 20\,K) and liquid Ne32
+(34\,K) at 1\,atm, with the volume and atom steps fixed near their optima, $8\times10^4$ sweeps and two seeds.
+Fewer than one volume move per sweep was done by attempting a volume move with probability $p$
+after each sweep. \Cref{tab:volfreq} covers more than one per sweep.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+System & volume moves per sweep & $\tau_V$ & $\tau_E$ & cost / sweep (µs) & $\tau_V\times$cost (rel.) \\
+\midrule
+Ne32 fcc    & 1 & 5.2 & 10.9 & 38 & 1.00 \\
+            & 1/2 & 8.9 & 12.7 & 32 & 1.44 \\
+            & 1/4 & 15.4 & 14.9 & 29 & 2.25 \\
+            & 1/8 & 25.6 & 18.0 & 27 & 3.53 \\
+Ne108 fcc   & 1 & 5.9 & 13.5 & 427 & 1.00 \\
+            & 1/2 & 9.5 & 14.3 & 362 & 1.36 \\
+            & 1/4 & 16.0 & 17.0 & 329 & 2.08 \\
+            & 1/8 & 28.0 & 20.3 & 312 & 3.45 \\
+Ne32 liquid & 1 & 91 & 104 & 38 & 1.00 \\
+            & 1/2 & 95 & 106 & 32 & 0.88 \\
+            & 1/4 & 106 & 113 & 29 & 0.88 \\
+            & 1/8 & $\ge$258 & $\ge$241 & 27 & $\ge$2.0 \\
+\bottomrule
+\end{tabular}
+\caption{Fewer than one volume move per sweep. Times are in sweeps. One seed at 1/8 in the
+liquid had a long excursion ($\tau\approx2000$), so only the lower bound from the other
+seed is given.}
+\label{tab:volratio}
+\end{table}
+
+\begin{itemize}
+  \item In the solids the volume can only relax through volume moves, so $\tau_V$ scales as
+    1/frequency. One or two volume moves per sweep is best per CPU second (\cref{tab:volfreq,tab:volratio}),
+    and fewer costs 1.4--3.5 times as much.
+  \item In the liquid the volume relaxes only as fast as the atoms rearrange. One volume move
+    per 2--4 sweeps saves about 12\,\%, and one per 8 sweeps is too few.
+  \item The default, one volume move per sweep, is within about 15\,\% of the best in all three
+    systems.
+\end{itemize}
+
+\paragraph{Fixed cost per cycle.} Every package cycle pays for:
+\begin{itemize}
+  \item a statistics row and the step-size bookkeeping, 4--5\,µs for 16 replicas
+    (\cref{sec:performance});
+  \item a \code{Threads.@threads} barrier, 12--20\,µs with 4 threads.
+\end{itemize}
+For Ne13 with 16 replicas the atom moves of a cycle take about 42\,µs on one thread, or about 10\,µs per
+thread on four. So in small threaded runs the fixed cost is larger than the sampling, and
+\emph{more} atom moves per cycle would help. That pulls against the exchange result above. For
+Ne55 and larger, or expensive potentials, it is negligible.
+
+\paragraph{Conclusion.}
+\begin{itemize}
+  \item $N$ atom moves per cycle is a reasonable default for volume moves, within 15\,\%.
+  \item It is too few exchanges for PT. Exchanging every $N/2$ atom moves is 15--25\,\% better
+    in energy correlation time per CPU second, and more for expensive potentials.
+  \item It is too much fixed overhead for small threaded clusters.
+  \item These three pull in different directions, so they should be separate parameters, not tied to
+    one ``cycle'':
+    \begin{itemize}
+      \item atom moves between exchange rounds (default $N/2$);
+      \item volume moves per $N$ atom moves (default 1);
+      \item cycles per threaded region, which amortises the barrier (performance item \#7).
+    \end{itemize}
+  \item Before any of this can be done, M8 must be fixed, because the atom-move weight is
+    currently forced to equal $N$.
+\end{itemize}
+
 \subsection{Proposals}\label{sec:eq-proposals}
 
 The proposals are ranked by expected benefit per unit of effort, given the measurements
@@ -902,8 +1024,8 @@ above.
 
 \begin{enumerate}
   \item \textbf{DEO exchange as the default} (small change in \code{MCRun.mc\_cycle!}).
-    Attempt all even pairs on even cycles and all odd pairs on odd cycles, every cycle or
-    every few cycles. It costs one energy comparison per pair. It gives $\sim250\times$
+    Attempt all even pairs on even rounds and all odd pairs on odd rounds, at least every
+    cycle and preferably every $N/2$ atom moves per replica (\cref{sec:eq-ratio}). It costs one energy comparison per pair. It gives $\sim250\times$
     the accepted swaps and spans almost the whole grid. On its own it does not cure
     the transition bottleneck, but it removes an artificial bottleneck that would otherwise dominate
     every system without a sharp transition. Fix the slot-1 exchanged-flag bug (m2)
