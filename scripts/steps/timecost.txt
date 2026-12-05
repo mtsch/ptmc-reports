@@ -1,0 +1,16 @@
+Ne55: rejected 0.581 µs
+Ne55: accepted 0.622 µs
+Ne55: rejected 0.585 µs
+Ne55: accepted 0.612 µs
+Ne32 liquid: rejected 0.843 µs
+Ne32 liquid: accepted 0.888 µs
+Ne32 liquid: rejected 0.848 µs
+Ne32 liquid: accepted 0.881 µs
+Cu38 EAM: rejected 3.65 µs
+Cu38 EAM: accepted 3.4 µs
+Cu38 EAM: rejected 3.5 µs
+Cu38 EAM: accepted 3.63 µs
+Cu38 RuNNer: rejected 1320.0 µs
+Cu38 RuNNer: accepted 1390.0 µs
+Cu38 RuNNer: rejected 1320.0 µs
+Cu38 RuNNer: accepted 1380.0 µs

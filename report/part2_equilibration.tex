@@ -37,8 +37,9 @@
     temperature grid limits equilibration.
   \item \textbf{The displacement proposals (original, Gaussian, scaled) are all correct
     and nearly equally efficient.} The adaptation's $[0.4,0.6]$ target with a dead zone
-    matters more: aiming near 0.35 cuts correlation times by 15--30\,\%
-    (\cref{sec:eq-steps}).
+    matters more. Aiming atom moves at 0.35--0.40 acceptance is better in all eleven systems
+    tested: 1.3--1.5 times the efficiency on average. The volume-move band is already about right
+    (\cref{sec:eq-steps,sec:eq-steps-general}).
 \end{enumerate}
 
 The proposals, ranked, are in \cref{sec:eq-proposals}. In short:
@@ -658,6 +659,242 @@ missing cap.
     independent of the starting value.
 \end{itemize}
 
+\subsection{How general is the optimum, and what should be maximised?}\label{sec:eq-steps-general}
+
+\Cref{sec:eq-steps} found the best atom-move acceptance at about 0.25--0.45 in three
+systems. To test whether this is general, the fixed-step scans were repeated in more
+systems, for the uniform proposal only:
+\begin{itemize}
+  \item Ne55 at 5, 8, 11, 14 and 18\,K (14 and 18\,K started from a liquid);
+  \item liquid Ne13 (9\,K) and liquid bulk Ne32 (34\,K);
+  \item Cu38 with EAM at 400 and 1000\,K;
+  \item Cu38 with RuNNer at 600\,K.
+\end{itemize}
+Each scan covers 9 step sizes from 0.05 to 1\,bohr, with $4$--$6\times10^4$ production cycles
+per point ($4000$ for RuNNer). The same scans were then made for volume moves in bulk Ne32 and
+Ne108 (fcc, 20\,K) and in liquid Ne32 (34\,K), all at 1\,atm. Finally the cost of
+accepted and rejected moves was timed on an idle machine.
+
+\paragraph{The true objective.} A run should maximise the number of independent samples of
+the quantities it reports per CPU second, that is
+\[
+  \text{efficiency} = \frac{1}{\tau_{\text{obs}}\times c}\,,
+\]
+where $\tau_{\text{obs}}$ is the integrated autocorrelation time, in cycles, of the slowest
+reported observable and $c$ is the CPU cost of a cycle. The package reports energy
+histograms and $C_V$, so $\tau_E$ is the observable for NVT. In NPT the volume $V$ is a second
+one, with its own $\tau_V$. Acceptance rate and mean squared displacement are only proxies
+for this quantity. The scans test how good each proxy is.
+
+\paragraph{Cost per move.} Accepted and rejected atom moves cost the same to within 7\,\%:
+\begin{itemize}
+  \item Ne55: 0.61 against 0.58\,µs;
+  \item Cu38 EAM: 3.5 against 3.6\,µs;
+  \item Cu38 RuNNer: 1.39 against 1.32\,ms.
+\end{itemize}
+So for atom moves efficiency per cycle and efficiency per CPU second peak at the same step.
+Volume moves are a different matter. Each one recomputes the full distance matrix, so it
+costs 12.5\,µs in Ne32, about 15 atom moves, and 130\,µs in Ne108, about 47 atom moves.
+The cost grows as $N^2$, and one volume move per cycle is about 30\,\% of the cycle in both.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrrrrr|r@{}}
+\toprule
+ & \multicolumn{9}{c|}{target acceptance} & ESJD-optimal \\
+System & 0.20 & 0.25 & 0.30 & 0.35 & 0.40 & 0.45 & 0.50 & 0.55 & 0.60 & acceptance \\
+\midrule
+Ne13 solid, 4\,K      & 0.88 & 0.97 & 0.98 & \textbf{1.00} & 0.92 & 0.82 & 0.73 & 0.67 & 0.64 & 0.24 \\
+Ne13 liquid, 9\,K     & 0.83 & 0.92 & \textbf{0.99} & 0.90 & 0.81 & 0.73 & 0.69 & 0.63 & 0.52 & 0.18 \\
+Ne32 fcc, 20\,K       & 0.88 & \textbf{0.99} & 0.98 & 0.97 & 0.96 & 0.96 & 0.94 & 0.87 & 0.79 & 0.23 \\
+Ne32 liquid, 34\,K    & -- & -- & \textbf{0.99} & 0.98 & 0.95 & 0.93 & 0.88 & 0.76 & 0.65 & 0.25 \\
+Ne64, $L_z=2L_x$      & 0.74 & 0.84 & 0.91 & \textbf{0.98} & 0.96 & 0.91 & 0.84 & 0.75 & 0.66 & 0.23 \\
+Ne55, 5\,K            & 0.79 & 0.88 & 0.95 & 0.98 & 0.99 & \textbf{1.00} & 0.95 & 0.82 & 0.69 & 0.20 \\
+Ne55, 8\,K            & 0.86 & 0.91 & 0.95 & 0.97 & \textbf{0.99} & 0.95 & 0.87 & 0.78 & 0.69 & 0.30 \\
+Ne55, 11\,K           & 0.89 & 0.90 & 0.94 & \textbf{0.98} & 0.97 & 0.89 & 0.82 & 0.70 & 0.59 & 0.25 \\
+Ne55, 18\,K (liquid)  & -- & 0.93 & 0.98 & \textbf{0.99} & 0.97 & 0.94 & 0.87 & 0.79 & 0.73 & 0.22 \\
+Cu38 EAM, 400\,K      & 0.77 & 0.82 & 0.89 & 0.96 & \textbf{0.97} & 0.88 & 0.79 & 0.67 & 0.56 & 0.22 \\
+Cu38 EAM, 1000\,K     & 0.53 & 0.55 & 0.58 & 0.74 & 0.91 & \textbf{0.94} & 0.80 & 0.66 & 0.54 & 0.31 \\
+\midrule
+mean of the 11        & & 0.87 & 0.92 & \textbf{0.95} & \textbf{0.95} & 0.90 & 0.83 & 0.74 & 0.64 & \\
+worst of the 11       & & 0.55 & 0.58 & 0.74 & \textbf{0.81} & 0.73 & 0.69 & 0.63 & 0.52 & \\
+\bottomrule
+\end{tabular}
+\caption{Atom moves: $1/\tau_E$ at a given acceptance, relative to the best step in the scan
+(linear interpolation between scan points). The last column is the acceptance at which the
+mean squared displacement per cycle (ESJD) peaks. Two scans are left out because their
+$\tau_E$ estimates are dominated by noise. Ne55 at 14\,K is close to the transition, with
+$\tau_E\approx150$--350 at every step. Cu38 RuNNer had too few cycles and also carries
+finding C1. In both, 1/$\tau_E$ scatters without a clear trend.}
+\label{tab:target}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth, height=6cm, xlabel={atom-move acceptance},
+  ylabel={$1/\tau_E$ relative to best}, xmin=0, xmax=1, ymin=0, ymax=1.05,
+  legend columns=4, legend style={font=\tiny, at={(0.5,-0.28)}, anchor=north}]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,1.05);
+  \fill[green!15] (axis cs:0.35,0) rectangle (axis cs:0.4,1.05);
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne13_solid.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne13_liquid.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne32_nvt.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne32_liquid.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne64_aniso.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne55_5.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne55_8.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne55_11.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_ne55_18.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_cu38_eam_400.dat};
+  \addplot+[mark=*, mark size=1pt] table[x=acc, y=releff] {figs/atom_cu38_eam_1000.dat};
+  \legend{Ne13 4\,K, Ne13 9\,K, Ne32 fcc, Ne32 liq, Ne64 aniso, Ne55 5\,K, Ne55 8\,K, Ne55 11\,K, Ne55 18\,K, Cu38 400\,K, Cu38 1000\,K}
+\end{axis}
+\end{tikzpicture}
+\caption{Atom moves in eleven systems: $1/\tau_E$ against acceptance, each normalised to its
+own best. Grey: the package's current target band, where adaptation stops at 0.55--0.6 when
+starting from small steps. Green: the recommended target, 0.35--0.40.}
+\label{fig:target}
+\end{figure}
+
+\paragraph{Atom moves: the optimum is general.} Across clusters and bulk, solids and liquids,
+neon and copper, pair and EAM potentials, and temperatures from 4\,K to 1000\,K
+(\cref{tab:target,fig:target}):
+\begin{itemize}
+  \item The best acceptance is 0.25--0.45 in every system.
+  \item A fixed target of 0.35 or 0.40 gives on average 95\,\% of each system's best, and
+    at least 74\,\% (0.35) or 81\,\% (0.40) in the worst case. No other single target does
+    better.
+  \item Where the current controller ends, 0.55--0.60 when it starts from small steps, gives
+    64--74\,\% on average and as little as 52\,\%. The worst cases are the liquids and
+    hot EAM.
+  \item As expected from the scaling argument, the best step size grows with
+    temperature: 0.2\,bohr at 5\,K, 0.4 at 11\,K and 0.75 at 18\,K for Ne55. The best
+    acceptance does not.
+\end{itemize}
+
+\paragraph{Atom moves: maximising the mean squared displacement overshoots.} The mean squared
+displacement per cycle (ESJD) is cheap to measure, which makes it tempting as the quantity
+for a controller to maximise. In every system it peaks at a lower acceptance (0.15--0.31)
+than $1/\tau_E$ does. A controller that maximised it would choose steps about 30--50\,\%
+too large and give 53--99\,\% of the best efficiency (column 0.20--0.25 of
+\cref{tab:target}). The reason is that ESJD rewards rare long jumps. The energy, though,
+decorrelates when many atoms change their local environment. A large accepted jump usually
+lands in a similar environment, and the many rejected large jumps are wasted. For atom
+moves, an acceptance target is therefore the better proxy: simpler and more robust.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.34\linewidth, height=5cm, xlabel={volume acceptance}, ylabel={relative to best},
+  title={Ne32 fcc, 20\,K}, xmin=0, xmax=1, ymin=0, ymax=1.05, legend style={font=\tiny, at={(0.5,0.03)}, anchor=south}]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,1.05);
+  \addplot+[mark=*, mark size=1pt] table[x=accV, y=relV] {figs/vol_ne32_npt.dat};
+  \addplot+[mark=square*, mark size=1pt] table[x=accV, y=relE] {figs/vol_ne32_npt.dat};
+  \addplot+[mark=triangle*, mark size=1.2pt] table[x=accV, y=relesjd] {figs/vol_ne32_npt.dat};
+  \legend{$1/\tau_V$, $1/\tau_E$, ESJD$(\ln V)$}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.34\linewidth, height=5cm, xlabel={volume acceptance},
+  title={Ne108 fcc, 20\,K}, xmin=0, xmax=1, ymin=0, ymax=1.05]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,1.05);
+  \addplot+[mark=*, mark size=1pt] table[x=accV, y=relV] {figs/vol_ne108_npt.dat};
+  \addplot+[mark=square*, mark size=1pt] table[x=accV, y=relE] {figs/vol_ne108_npt.dat};
+  \addplot+[mark=triangle*, mark size=1.2pt] table[x=accV, y=relesjd] {figs/vol_ne108_npt.dat};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.34\linewidth, height=5cm, xlabel={volume acceptance},
+  title={Ne32 liquid, 34\,K}, xmin=0, xmax=1, ymin=0, ymax=1.05]
+  \fill[gray!15] (axis cs:0.4,0) rectangle (axis cs:0.6,1.05);
+  \addplot+[mark=*, mark size=1pt] table[x=accV, y=relV] {figs/vol_ne32_npt_vliq.dat};
+  \addplot+[mark=square*, mark size=1pt] table[x=accV, y=relE] {figs/vol_ne32_npt_vliq.dat};
+  \addplot+[mark=triangle*, mark size=1.2pt] table[x=accV, y=relesjd] {figs/vol_ne32_npt_vliq.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Volume moves at 1\,atm, atom step fixed near its optimum, one volume move per
+cycle: $1/\tau_V$, $1/\tau_E$ and the mean squared change of $\ln V$ per cycle, each
+relative to its maximum. Grey: the package's target band.}
+\label{fig:volscan}
+\end{figure}
+
+\paragraph{Volume moves.} \Cref{fig:volscan} shows the same kind of scan for volume moves.
+\begin{itemize}
+  \item $1/\tau_V$ peaks at a volume acceptance of 0.39--0.48 and stays within about 80\,\% of its
+    best between about 0.25 and 0.6. This is the 1-D random-walk result (optimum near
+    0.44): a volume move changes a single coordinate, $\ln V$.
+  \item Here the squared jump in $\ln V$ \emph{does} peak at the same acceptance as
+    $1/\tau_V$ in all three systems, so it is a good proxy for volume moves.
+  \item $1/\tau_E$ hardly depends on the volume step near the optimum. Only very small
+    steps, with acceptance above 0.75, slow the energy down. In the solid $\tau_E$ is set by
+    atom moves.
+  \item The package's $[0.4,0.6]$ band is therefore about right for volume moves. Its default
+    starting value ($\delta_V=0.1$) already lands at acceptance 0.48 in bulk Ne32. Only the
+    atom-move target needs to change.
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+System & volume moves / cycle & $\tau_V$ & $\tau_E$ & cost / cycle (µs) & $\tau_V\times$cost (rel.) \\
+\midrule
+Ne32 fcc, 20\,K   & 1 & 6.0 & 11.3 & 38  & 1.00 \\
+                  & 2 & 4.3 & 10.3 & 51  & 0.95 \\
+                  & 4 & 3.2 & 9.9  & 76  & 1.06 \\
+                  & 8 & 2.8 & 10.7 & 125 & 1.53 \\
+Ne108 fcc, 20\,K  & 1 & 6.7 & 13.2 & 427 & 1.00 \\
+                  & 2 & 5.2 & 13.5 & 558 & 1.00 \\
+                  & 4 & 4.2 & 14.6 & 820 & 1.19 \\
+                  & 8 & 3.6 & 12.3 & 1344 & 1.67 \\
+Ne32 liquid, 34\,K & 1 & 81 & 93 & 38 & 1.00 \\
+                  & 2 & 89 & 102 & 51 & 1.46 \\
+                  & 8 & 80 & 90 & 125 & 3.2 \\
+\bottomrule
+\end{tabular}
+\caption{How often to attempt volume moves, at the best volume step. The cost per cycle comes from
+the timed move costs ($N$ atom moves plus the volume moves). The last column is CPU time per
+independent volume sample, relative to one volume move per cycle; lower is better. The run
+with 4 volume moves per cycle in the liquid had a long excursion ($\tau\sim10^3$) and is
+omitted.}
+\label{tab:volfreq}
+\end{table}
+
+\paragraph{How often to attempt volume moves.} More volume moves per cycle shorten $\tau_V$ in
+the solid, but each one is expensive. Per CPU second, one or two per cycle is best
+(\cref{tab:volfreq}), and $\tau_E$ does not improve at all. In the liquid, $\tau_V$ does not
+change with the number of volume moves: the volume can only relax as fast as the atoms
+rearrange. The default of one volume move per cycle is therefore the right choice.
+
+Fewer than one volume move per cycle (for example 1 per $2N$ atom moves) could not be tested,
+because of a bug found during this scan (M8): \code{mc\_move!} uses the randomly chosen move
+index as the atom index (\code{MCMoves.jl:70}). Any \code{MoveStrategy} in which the weight of
+\code{AtomDisplacement} differs from the number of atoms is broken:
+\begin{itemize}
+  \item a larger weight indexes past the last atom and crashes with a \code{BoundsError};
+  \item a smaller weight never moves the remaining atoms. With the docstring's own example,
+    \code{AtomDisplacement() => 30} on Ne55, atoms 31--55 did not move once in $10^5$
+    cycles.
+\end{itemize}
+
+\paragraph{Summary: what to maximise.}
+\begin{itemize}
+  \item \textbf{Objective:} independent samples of the reported observables per CPU second,
+    $1/(\tau_{\text{obs}}\,c)$. That means $\tau_E$, and also $\tau_V$ in NPT.
+  \item \textbf{Atom moves:} the move cost does not depend on acceptance, so tune per cycle. Use
+    an acceptance target of 0.35--0.40, not the mean squared displacement. This is general
+    across every system tested; the efficiency is 1.3--1.5 times the current behaviour on
+    average.
+  \item \textbf{Volume moves:} target 0.4--0.5 (the current band is fine), or maximise the squared jump
+    in $\ln V$, which tracks $\tau_V$ here. Keep one volume move per cycle.
+  \item \textbf{Near a phase transition,} the step settings hardly matter: Ne55 at 14\,K had
+    $\tau_E\approx150$--350 cycles at any step. The bottleneck there is the physics
+    (\cref{sec:eq-kinetics}), not the proposal.
+\end{itemize}
+
 \subsection{Proposals}\label{sec:eq-proposals}
 
 The proposals are ranked by expected benefit per unit of effort, given the measurements
@@ -698,8 +935,11 @@ above.
   \item \textbf{Step-size adaptation only during equilibration, with a cap and a better
     target.} It made no measurable difference to equilibration, but the uncapped growth (M4)
     crashes runs. Adapting throughout production also violates detailed balance in principle.
-    Aim at acceptance near 0.35 instead of anywhere in $[0.4,0.6]$: 15--30\,\% shorter
-    correlation times in every system tested (\cref{sec:eq-steps}). Keep the default
+    Aim atom-move acceptance at 0.35--0.40 instead of anywhere in $[0.4,0.6]$. That
+    gives 20--35\,\% shorter correlation times (1.3--1.5 times the efficiency) on average
+    across the eleven systems tested
+    (\cref{sec:eq-steps,sec:eq-steps-general}). Keep the volume band and one volume move
+    per cycle. Keep the default
     displacement proposal: \code{gaussian} gains nothing, and \code{scaled} is equivalent
     in cubic boxes and worse in anisotropic ones.
   \item \textbf{NPT volume cap.} Make \code{max\_boxlength} an explicit physical choice,

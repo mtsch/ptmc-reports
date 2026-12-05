@@ -1,0 +1,17 @@
+Ne32 NPT atom rejected 0.766 µs
+Ne32 NPT atom accepted 0.857 µs
+Ne32 NPT atom rejected 0.8 µs
+Ne32 NPT atom accepted 0.828 µs
+Ne32 NPT volume rejected 12.4 µs
+Ne32 NPT volume accepted 12.9 µs
+Ne32 NPT volume rejected 11.8 µs
+Ne32 NPT volume accepted 12.5 µs
+Ne108 NPT atom rejected 2.65 µs
+Ne108 NPT atom accepted 2.83 µs
+Ne108 NPT atom rejected 2.72 µs
+Ne108 NPT atom accepted 2.8 µs
+Ne108 NPT volume rejected 129.0 µs
+Ne108 NPT volume accepted 129.0 µs
+Ne108 NPT volume rejected 130.0 µs
+Ne108 NPT volume accepted 137.0 µs
+DONE
